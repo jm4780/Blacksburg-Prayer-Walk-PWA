@@ -74,12 +74,31 @@
     },
 
     {
+      "id": "bg-road-private",
+      "type": "line",
+      "source": "bpw-base",
+      "source-layer": "roads",
+      "minzoom": 10,
+      "filter": ["all", ["==", ["get", "class"], "minor"], ["!", ["has", "name"]]],
+      "layout": { "line-cap": "round", "line-join": "round" },
+      "paint": {
+        "line-color": "#1E2326",
+        "line-width": [
+          "interpolate", ["linear"], ["zoom"],
+          10, 0.3, 14, 0.6, 16, 1.0, 18, 1.6
+        ]
+      }
+    },
+    {
       "id": "bg-road-minor",
       "type": "line",
       "source": "bpw-base",
       "source-layer": "roads",
       "minzoom": 10,
-      "filter": ["in", ["get", "class"], ["literal", ["minor", "link", "tertiary"]]],
+      "filter": ["all",
+        ["in", ["get", "class"], ["literal", ["minor", "link", "tertiary"]]],
+        ["any", ["has", "name"], ["!=", ["get", "class"], "minor"]]
+      ],
       "layout": { "line-cap": "round", "line-join": "round" },
       "paint": {
         "line-color": "#34393C",

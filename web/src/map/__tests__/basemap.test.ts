@@ -44,6 +44,7 @@ describe('regional basemap style', () => {
     expect(layer('bg-water').paint['fill-color']).toBe(BASEMAP.water)
     expect(layer('bg-waterway').paint['line-color']).toBe(BASEMAP.waterway)
     expect(layer('bg-rail').paint['line-color']).toBe(BASEMAP.rail)
+    expect(layer('bg-road-private').paint['line-color']).toBe(BASEMAP.road.private)
     expect(layer('bg-road-minor').paint['line-color']).toBe(BASEMAP.road.minor)
     expect(layer('bg-road-secondary').paint['line-color']).toBe(BASEMAP.road.secondary)
     expect(layer('bg-road-primary').paint['line-color']).toBe(BASEMAP.road.primary)

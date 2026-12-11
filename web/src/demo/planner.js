@@ -3,16 +3,20 @@
 (function (root) {
 'use strict';
 const MI = 1609.344;
-const AREA_MAX_NEEDED_M = 1.4 * MI;
 const AREA_LINK_M = 120;
 const MAX_AREAS_EVALUATED = 12;
 const MAX_RESERVED_SHARE = 0.5;
-const SWEEP_BELOW = 0.8;
 const MAX_SWEEP_AREAS = 8;
-// A dead end with homes that hangs off the route is walked out and back rather than
-// left behind, if the whole branch is short and the walk stays near its budget.
-const STUB_MAX_M = 400;
-const STUB_SLACK = 1.1;
+// PATCHES. The town is divided once, up front, into small patches of streets, each a
+// walk of about TILE_M on its own. A walk is always one or more WHOLE patches: the
+// planner never trims a patch to fit a time budget, because every trim left a scrap
+// of street behind that someone later had to make a special trip for.
+const TILE_M = 0.9 * MI;
+const TILE_TINY = 0.5;       // a patch walkable in under this share of TILE_M ...
+const TILE_MERGE_MAX = 1.6;  // ... joins a neighbour, if the pair stays this short
+const BRANCH_M = 600;        // a dead-end branch this short travels with its mouth
+const WALK_FILL = 0.92;      // stop adding patches once the walk is this full
+const OVER_OK = 1.3;         // a single patch may run this far over a short budget
 const KX = 88800, KY = 111320;
 
 // ---------------------------------------------------------------- heap
@@ -161,22 +165,7 @@ function mid(net, i) {
   const c = net.S[i].coords; if (!c || c.length < 4) return [0, 0];
   return [(c[0] + c[c.length - 2]) / 2 * KX, (c[1] + c[c.length - 1]) / 2 * KY];
 }
-function split(net, members, maxM) {
-  const total = members.reduce((t, i) => t + net.S[i].len, 0);
-  if (total <= maxM || members.length <= 1) return [[...members].sort((a, b) => a - b)];
-  const pts = new Map(members.map(i => [i, mid(net, i)]));
-  const xs = members.map(i => pts.get(i)[0]), ys = members.map(i => pts.get(i)[1]);
-  const axis = (Math.max(...xs) - Math.min(...xs)) >= (Math.max(...ys) - Math.min(...ys)) ? 0 : 1;
-  const order = [...members].sort((a, b) => pts.get(a)[axis] - pts.get(b)[axis] || a - b);
-  let acc = 0, cut = 1;
-  for (let k = 0; k < order.length; k++) {
-    acc += net.S[order[k]].len;
-    if (acc >= total / 2) { cut = Math.max(1, Math.min(order.length - 1, k + 1)); break; }
-  }
-  return split(net, order.slice(0, cut), maxM).concat(split(net, order.slice(cut), maxM));
-}
-
-function areas(net, todo, maxM = AREA_MAX_NEEDED_M) {
+function groups(net, todo) {
   if (!todo.size) return [];
   const parent = new Map(); for (const i of todo) parent.set(i, i);
   const find = x => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
@@ -196,19 +185,123 @@ function areas(net, todo, maxM = AREA_MAX_NEEDED_M) {
   }
   const groups = new Map();
   for (const i of todo) { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(i); }
-  const out = [];
-  for (const root of [...groups.keys()].sort((a, b) => a - b)) {
-    const comp = net.componentOf.get(net.S[root].u);
-    for (const piece of split(net, groups.get(root), maxM)) {
-      const labels = {};
-      for (const i of piece) { const h = net.S[i].hood || '__unlabelled__'; labels[h] = (labels[h] || 0) + net.S[i].len / MI; }
-      out.push({
-        id: 'a' + Math.min(...piece), members: piece, component: comp,
-        needed_m: piece.reduce((t, i) => t + net.S[i].len, 0),
-        homes: piece.reduce((t, i) => t + net.S[i].homes, 0), labels,
-      });
+  return [...groups.keys()].sort((a, b) => a - b).map(r => groups.get(r).sort((a, b) => a - b));
+}
+
+// ---------------------------------------------------------------- patches
+// A short dead-end branch reached from node `a` through segment `i`: a tree (nothing
+// beyond it joins back up) of at most BRANCH_M in all. null if it is not one.
+function deadBranch(net, i, a, maxM = BRANCH_M) {
+  const s = net.S[i], seen = new Set([a]), segs = [i];
+  let len = s.len; const stack = [s.u === a ? s.v : s.u], used = new Set([i]);
+  while (stack.length) {
+    const n = stack.pop(); if (seen.has(n)) return null; seen.add(n);
+    for (const [m, j] of net.adj.get(n) || []) {
+      if (used.has(j)) continue;
+      used.add(j); segs.push(j); len += net.S[j].len;
+      if (len > maxM) return null;
+      stack.push(m);
     }
   }
+  return { len, segs };
+}
+
+// The walk length of a set of streets, from its own best start.
+function tourLen(net, segs) {
+  const seq = tour(net, segs, startFor(net, segs, null));
+  return seq ? lenOf(net, seq) : Infinity;
+}
+
+// Units are what a patch is cut from: one street, or a street together with every
+// short dead end that hangs off it, so a cul-de-sac can never land in a different
+// patch from the road it opens onto.
+function unitsOf(net, members) {
+  const inSet = new Set(members), parent = new Map(members.map(i => [i, i]));
+  const find = x => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
+  const union = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(Math.max(ra, rb), Math.min(ra, rb)); };
+  const branchAt = new Map(); // "node|seg" -> branch, so each is traced once
+  for (const i of members) {
+    const s = net.S[i];
+    for (const a of [s.u, s.v]) {
+      if ((net.degree.get(a) || 0) < 2) continue;
+      for (const [, j] of net.adj.get(a) || []) {
+        if (j === i) continue;
+        const key = a + '|' + j;
+        if (!branchAt.has(key)) branchAt.set(key, deadBranch(net, j, a));
+        const br = branchAt.get(key);
+        // i opens onto the dead end at a: they go in the same patch
+        if (br && !br.segs.includes(i)) for (const k of br.segs) if (inSet.has(k)) union(i, k);
+      }
+    }
+  }
+  const units = new Map();
+  for (const i of members) { const r = find(i); if (!units.has(r)) units.set(r, []); units.get(r).push(i); }
+  return [...units.values()].map(u => ({ segs: u.sort((a, b) => a - b), at: mid(net, u[0]) }));
+}
+
+function cut(net, units) {
+  const segs = units.flatMap(u => u.segs);
+  const street = segs.reduce((t, i) => t + net.S[i].len, 0);
+  // the walk is at least the street length, so only measure the walk when it could fit
+  if (units.length <= 1 || (street <= TILE_M && tourLen(net, segs) <= TILE_M)) return [segs.sort((a, b) => a - b)];
+  const xs = units.map(u => u.at[0]), ys = units.map(u => u.at[1]);
+  const axis = (Math.max(...xs) - Math.min(...xs)) >= (Math.max(...ys) - Math.min(...ys)) ? 0 : 1;
+  const order = [...units].sort((a, b) => a.at[axis] - b.at[axis] || a.segs[0] - b.segs[0]);
+  const w = u => u.segs.reduce((t, i) => t + net.S[i].len, 0), total = order.reduce((t, u) => t + w(u), 0);
+  let acc = 0, k = 1;
+  for (; k < order.length - 1; k++) { acc += w(order[k - 1]); if (acc >= total / 2) break; }
+  return cut(net, order.slice(0, k)).concat(cut(net, order.slice(k)));
+}
+
+// Every street with homes, divided into patches. Computed once per network.
+function patches(net) {
+  if (net._patches) return net._patches;
+  const all = net.S.filter(s => net.needed(s.idx)).map(s => s.idx), out = [];
+  for (const g of groups(net, new Set(all))) {
+    let pieces = cut(net, unitsOf(net, g)).map(p => ({ segs: p, len: tourLen(net, p) }));
+    // fold tiny pieces into the neighbour they make the shortest walk with
+    for (let changed = true; changed && pieces.length > 1;) {
+      changed = false;
+      pieces.sort((a, b) => a.len - b.len || a.segs[0] - b.segs[0]);
+      const t = pieces[0]; if (t.len >= TILE_TINY * TILE_M) break;
+      const tn = t.segs.flatMap(i => [net.S[i].u, net.S[i].v]);
+      const r = net._dijkstra(tn.map(n => net.ix.get(n)), TILE_M);
+      const near = pieces.slice(1).map(p => [Math.min(...p.segs.flatMap(i => [r.d[net.ix.get(net.S[i].u)], r.d[net.ix.get(net.S[i].v)]])), p])
+        .filter(x => isFinite(x[0])).sort((a, b) => a[0] - b[0]).slice(0, 4);
+      let best = null;
+      for (const [, p] of near) {
+        const segs = p.segs.concat(t.segs), len = tourLen(net, segs);
+        if (len <= TILE_MERGE_MAX * TILE_M && (!best || len - p.len < best[0])) best = [len - p.len, p, segs, len];
+      }
+      if (best) { best[1].segs = best[2].sort((a, b) => a - b); best[1].len = best[3]; pieces.shift(); changed = true; }
+      else { t.len = Infinity; changed = true; } // nothing to join: leave it as its own patch
+    }
+    for (const p of pieces) out.push(p.segs);
+  }
+  net._patches = out.map(segs => ({ id: 'p' + segs[0], segs }));
+  net._patchOf = new Map(); for (const p of net._patches) for (const i of p.segs) net._patchOf.set(i, p);
+  return net._patches;
+}
+
+// The patches that still have streets to walk, each cut down to those streets.
+function areas(net, todo) {
+  if (!todo.size) return [];
+  const out = [];
+  for (const p of patches(net)) {
+    const piece = p.segs.filter(i => todo.has(i));
+    if (!piece.length) continue;
+    const labels = {};
+    for (const i of piece) { const h = net.S[i].hood || '__unlabelled__'; labels[h] = (labels[h] || 0) + net.S[i].len / MI; }
+    out.push({
+      id: p.id, members: piece, component: net.componentOf.get(net.S[piece[0]].u),
+      needed_m: piece.reduce((t, i) => t + net.S[i].len, 0),
+      homes: piece.reduce((t, i) => t + net.S[i].homes, 0), labels,
+    });
+  }
+  // streets with homes that no patch holds (none today, but never lose one)
+  const held = new Set(patches(net).flatMap(p => p.segs)), loose = [...todo].filter(i => !held.has(i));
+  for (const i of loose) out.push({ id: 'x' + i, members: [i], component: net.componentOf.get(net.S[i].u),
+    needed_m: net.S[i].len, homes: net.S[i].homes, labels: { [net.S[i].hood || '__unlabelled__']: net.S[i].len / MI } });
   return out;
 }
 
@@ -338,7 +431,6 @@ function plan(net, areaSegs, budget, opts = {}) {
   if (lenOf(net, full) <= budget) return makeWalk(net, start, full, areaSegs, opts.todo, true, 0);
   const dist = net.sp(start).d, dn = n => dist[net.ix.get(n)];
   const key = new Map(areaSegs.map(i => [i, Math.min(dn(net.S[i].u), dn(net.S[i].v))]));
-  const inArea = new Set(areaSegs);
   const chosen = radius => {
     const keep = new Set(areaSegs.filter(i => key.get(i) <= radius));
     let changed = true;
@@ -349,12 +441,6 @@ function plan(net, areaSegs, budget, opts = {}) {
         if (keep.has(i)) continue;
         const s = net.S[i], dead = net.degree.get(s.u) === 1 || net.degree.get(s.v) === 1;
         if (dead && (kn.has(s.u) || kn.has(s.v))) { keep.add(i); changed = true; }
-      }
-      // a whole short dead-end branch goes with its mouth, not just its last segment
-      for (const n of kn) for (const [, j] of net.adj.get(n) || []) {
-        if (keep.has(j) || !inArea.has(j)) continue;
-        const br = deadBranch(net, j, n);
-        if (br) for (const k of br.segs) if (inArea.has(k) && !keep.has(k)) { keep.add(k); changed = true; }
       }
     }
     return keep;
@@ -374,80 +460,30 @@ function plan(net, areaSegs, budget, opts = {}) {
 
 // ---------------------------------------------------------------- missions
 function walkForArea(net, area, allAreas, budget, todo, near, start) {
-  let w = plan(net, area.members, budget, { near, start, todo });
+  // the whole patch, never trimmed
+  let w = plan(net, area.members, Infinity, { near, start, todo });
   if (!w) return [null, []];
+  if (w.length > budget * OVER_OK && start != null) return [null, []];
   const included = [area];
-  if (!w.completes || w.length >= SWEEP_BELOW * budget) return [absorbStubs(net, w, budget, todo), included];
-  const dist = net.sp(w.start).d, dn = n => dist[net.ix.get(n)];
+  if (w.length >= WALK_FILL * budget) return [w, included];
+  // then whole neighbouring patches, nearest first, while the walk still fits
+  const seedNodes = area.members.flatMap(i => [net.S[i].u, net.S[i].v]);
+  const r = net._dijkstra([...new Set(seedNodes)].map(n => net.ix.get(n)), budget / 2);
+  const dn = n => r.d[net.ix.get(n)];
   const others = [];
   for (const a of allAreas) {
     if (a.id === area.id || a.component !== area.component) continue;
     let d = Infinity; for (const i of a.members) d = Math.min(d, dn(net.S[i].u), dn(net.S[i].v));
-    if (d < budget / 2) others.push([d, a.id, a]);
+    if (isFinite(d)) others.push([d, a.id, a]);
   }
   others.sort((x, y) => x[0] - y[0] || (x[1] < y[1] ? -1 : 1));
   let members = [...area.members];
   for (const [, , a] of others.slice(0, MAX_SWEEP_AREAS * 2)) {
-    if (included.length > MAX_SWEEP_AREAS) break;
-    const trial = plan(net, members.concat(a.members), budget, { start: w.start, todo });
-    if (!trial) continue;
-    if (trial.completes) {
-      w = trial; members = members.concat(a.members); included.push(a);
-      if (w.length >= SWEEP_BELOW * budget) break;
-    } else {
-      const ts = new Set(trial.seq);
-      if (members.every(i => ts.has(i)) && trial.length > w.length) {
-        w = trial; w.completes = true; w.remaining = 0; included.push(a); break;
-      }
-    }
+    if (included.length > MAX_SWEEP_AREAS || w.length >= WALK_FILL * budget) break;
+    const trial = plan(net, members.concat(a.members), Infinity, { start: w.start, todo });
+    if (trial && trial.length <= budget) { w = trial; members = members.concat(a.members); included.push(a); }
   }
-  return [absorbStubs(net, w, budget, todo), included];
-}
-
-// The branch reached from node `a` through segment `i`, if it is a tree (nothing
-// beyond it joins back up) no longer than STUB_MAX_M in all.
-function deadBranch(net, i, a) {
-  const s = net.S[i], seen = new Set([a]), segs = new Set([i]);
-  let len = s.len; const stack = [s.u === a ? s.v : s.u];
-  while (stack.length) {
-    const n = stack.pop(); if (seen.has(n)) return null; seen.add(n);
-    for (const [m, j] of net.adj.get(n) || []) {
-      if (segs.has(j)) continue;
-      segs.add(j); len += net.S[j].len;
-      if (len > STUB_MAX_M) return null;
-      stack.push(m);
-    }
-  }
-  return { len, segs: [...segs] };
-}
-
-// Area splitting and the budget trim can each cut a short dead end off a route that
-// passes its mouth. Walking past a cul-de-sac with homes and leaving it for another
-// day makes no sense to the walker, so fold such branches back in.
-function absorbStubs(net, w, budget, todo) {
-  if (!w) return w;
-  const open = todo || new Set(w.credited), limit = Math.max(budget, w.length) * STUB_SLACK;
-  let cur = w;
-  for (let round = 0; round < 3; round++) {
-    const inSeq = new Set(cur.seq), nodes = new Set(cur.seq.flatMap(i => [net.S[i].u, net.S[i].v]));
-    const cands = [], seenBr = new Set();
-    for (const n of [...nodes].sort((a, b) => a - b)) for (const [, j] of net.adj.get(n) || []) {
-      if (inSeq.has(j) || seenBr.has(j)) continue;
-      const br = deadBranch(net, j, n); if (!br) continue;
-      seenBr.add(j);
-      const homes = br.segs.filter(k => open.has(k) && net.needed(k)).reduce((t, k) => t + net.S[k].homes, 0);
-      if (homes) cands.push([homes / br.len, br]);
-    }
-    if (!cands.length) break;
-    cands.sort((x, y) => y[0] - x[0]);
-    let extra = 0; const add = [];
-    for (const [, br] of cands) if (cur.length + extra + 2 * br.len <= limit) { extra += 2 * br.len; add.push(...br.segs); }
-    if (!add.length) break;
-    const seq = tour(net, cur.seq.concat(add), cur.start);
-    if (!seq || !seq.length || lenOf(net, seq) > limit) break;
-    cur = makeWalk(net, cur.start, seq, null, open, cur.completes, cur.remaining);
-  }
-  return cur;
+  return [w, included];
 }
 
 function toMission(net, w, included, budgetMiles, reserved, todo) {
@@ -468,11 +504,18 @@ function discover(net, todo, budgetMiles, opts = {}) {
   const all = areas(net, todo);
   if (!all.length) return [];
   const budget = budgetMiles * MI;
+  // COVERAGE GROWS OUTWARD. Patches that border streets already prayed for go first,
+  // those boxed in on the most sides first of all, so the covered part of town spreads
+  // as one piece and never leaves holes to come back for.
+  const doneNodes = new Set();
+  for (const s of net.S) if (net.needed(s.idx) && !todo.has(s.idx)) { doneNodes.add(s.u); doneNodes.add(s.v); }
+  const border = a => new Set(a.members.flatMap(i => [net.S[i].u, net.S[i].v]).filter(n => doneNodes.has(n))).size;
+  for (const a of all) a.border = border(a);
   const rankKey = a => {
     const held = a.members.filter(i => reserved.has(i)).length / a.members.length;
     let nd = 0;
     if (near) { const c = net.coord.get(net.S[a.members[0]].u); if (c) nd = ((c[0] - near[0]) * KX) ** 2 + ((c[1] - near[1]) * KY) ** 2; }
-    return [held > MAX_RESERVED_SHARE ? 1 : 0, nd, 2 * a.needed_m <= budget ? 0 : 1, -a.homes, a.id];
+    return [held > MAX_RESERVED_SHARE ? 1 : 0, nd, -a.border, -a.homes, a.id];
   };
   const cmp = (x, y) => { for (let k = 0; k < x.length; k++) if (x[k] !== y[k]) return x[k] < y[k] ? -1 : 1; return 0; };
   const keyed = all.map(a => [rankKey(a), a]).sort((x, y) => cmp(x[0], y[0]));
@@ -500,7 +543,8 @@ function discover(net, todo, budgetMiles, opts = {}) {
     }
     if (best) { const m = toMission(net, best[0], best[1], budgetMiles, reserved, todo); m.longer = true; missions.push(m); }
   }
-  if (!near) missions.sort((a, b) => b.score - a.score);
+  for (const m of missions) m.border = m.areas.reduce((t, id) => t + (all.find(a => a.id === id)?.border || 0), 0);
+  if (!near) missions.sort((a, b) => (b.border > 0) - (a.border > 0) || b.border - a.border || b.score - a.score);
   return missions.slice(0, slate);
 }
 
@@ -553,6 +597,6 @@ function legs(net, w) {
   return res;
 }
 
-const api = { Network, areas, tour, plan, walkForArea, discover, fromHere, line, legs, MI };
+const api = { Network, areas, patches, tour, plan, walkForArea, discover, fromHere, line, legs, MI };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; root.Planner = api;
 })(globalThis);

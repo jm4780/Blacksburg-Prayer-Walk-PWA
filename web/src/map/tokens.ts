@@ -112,6 +112,10 @@ export const BASEMAP = {
   /** Norfolk Southern through Christiansburg. Dashed, and almost gone. */
   rail: '#262B2E',
   road: {
+    // Unnamed local roads: apartment drives and private lanes. No homes are counted
+    // to them and no walk goes down them, so they sit just above the land rather than
+    // reading as streets still to walk.
+    private: '#1E2326',
     minor: '#34393C',
     secondary: '#383D40',
     primary: '#3C4144',
