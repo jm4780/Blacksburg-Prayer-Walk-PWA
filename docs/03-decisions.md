@@ -182,6 +182,31 @@ reasons to keep wooded trails out are different and better:
   walks the full 15 miles gets credit for 15 miles walked and coverage for the ~6
   in-town. No special handling needed; worth explaining in the UI once.
 
+## D8 — Coverage is measured in homes, not street miles ✅
+
+**Decided:** 2026-12-11 by Jacob.
+**Decision:** The goal is every home in Blacksburg prayed for. The headline percentage
+is homes prayed for ÷ all homes. Street mileage is no longer the measure. See
+`CONTEXT.md` for the vocabulary.
+
+Why: street-based routing reached ~90% and stalled on scattered dead-end fragments,
+and walkers passed unprayed streets that the app never counted. The goal was always
+people, not pavement.
+
+- **D8a — Home street.** Each home is credited through exactly one segment. A segment
+  with any unprayed home on it is *needed*, whatever its type (street, trail, path).
+  A segment with no homes is a connector: walkable, never counted. This supersedes the
+  REQUIRED/OPTIONAL_CONNECTOR split as the definition of the goal, and the 09 rule
+  that homes attached only to a connector never count.
+- **D8b — Apartments and dorms.** Complexes and dorms without mapped internal paths are
+  credited through the street at their entrance; walking it prays for every unit inside.
+  This replaces "held for review" (06, 09) and makes D1c's per-room dorm count real.
+- **D8c — Credit stays manual.** No GPS. Confirming a walk credits the planned needed
+  segments; the walker adds extra walked segments with one tap, or removes skipped ones.
+- **D8d — Rebuild the routing engine.** Replace `api/routing` with a smaller engine
+  built to these rules (finish an area, include dead ends, no penalty for walking back
+  out of one). Keep the map, app shell and data pipeline.
+
 ---
 
 ## Open decisions
