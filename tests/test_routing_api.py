@@ -1,8 +1,8 @@
 """Routing and location matrix (§20).
 
 Covers: device-location start, map-selected start, out-of-area start, missing start,
-determinism under a fixed seed, diversity across seeds, nesting, unavailable bands,
-independent components, and the late-opportunity states.
+determinism, two walkers on one corner, unavailable bands, pieces of the network, and
+the late-opportunity states.
 """
 from __future__ import annotations
 
@@ -66,29 +66,18 @@ def test_same_seed_reproduces_the_same_routes(client, h, downtown):
     assert a == b, "a stored seed must regenerate the identical route"
 
 
-def test_different_seeds_give_different_routes(client, h):
-    """§11: two walkers on the same corner should not get identical walks."""
-    seen = set()
-    for seed in (11, 22, 33, 44):
-        r = client.post("/api/routes/generate", json={**DOWNTOWN, "seed": seed},
-                        headers=h).json()
-        med = next(v for v in r["variants"] if v["band"] == "Medium")
-        seen.add(tuple(med["segment_ids"]))
-    assert len(seen) > 1, "seeds produced no route diversity at all"
-
-
-def test_diversity_stays_within_quality_tolerance(client, h):
-    """Diversity may change which good route you get, never what counts as good."""
-    quality = []
-    for seed in (11, 22, 33, 44):
-        r = client.post("/api/routes/generate", json={**DOWNTOWN, "seed": seed},
-                        headers=h).json()
-        med = next(v for v in r["variants"] if v["band"] == "Medium")
-        if med["available"]:
-            quality.append(med["new_required_miles"])
-    assert quality
-    assert min(quality) >= 0.6 * max(quality), \
-        f"seed choice swung new coverage too far: {quality}"
+def test_two_walkers_on_the_same_corner_get_different_walks(client):
+    """Planning is deterministic, so variety comes from the town itself: once one walker
+    holds an area, the next walker from the same corner is sent somewhere else."""
+    a = auth(register(client, "corner-a@example.com")["token"])
+    b = auth(register(client, "corner-b@example.com")["token"])
+    ra = client.post("/api/routes/generate", json=DOWNTOWN, headers=a).json()
+    client.post("/api/walks/select", json=dict(request_id=ra["request_id"], band="Medium"),
+                headers=a)
+    rb = client.post("/api/routes/generate", json=DOWNTOWN, headers=b).json()
+    ma = next(v for v in ra["variants"] if v["band"] == "Medium")
+    mb = next(v for v in rb["variants"] if v["band"] == "Medium")
+    assert set(ma["required_segment_ids"]) != set(mb["required_segment_ids"])
 
 
 # ------------------------------------------------------------------- structure
@@ -143,27 +132,23 @@ def test_response_names_the_network_and_engine(client, downtown):
     regression. What matters is that the response names the engine that actually
     produced it, so a stored route stays traceable.
     """
-    from api.routing.engine import ENGINE_VERSION
+    from api.routing.planner import ENGINE_VERSION
     assert downtown["network_version"] == network_version()
     assert downtown["network_id"].startswith(f"bbg-net-{network_version()}-")
     assert downtown["engine_version"] == ENGINE_VERSION
 
 
 # ------------------------------------------------------------------ components
-def test_crc_routes_within_its_own_component(client, h, ns):
+def test_crc_routes_stay_in_one_piece_of_the_network(client, h, ns):
     r = client.post("/api/routes/generate", json=CRC, headers=h).json()
     comp = r["component"]
     assert comp is not None
-    assert comp["classification"] == "VALID_INDEPENDENT_ROUTING_AREA"
-    assert "Research Center" in comp["description"]
-    # Nothing the router offers may leave the component it started in.
+    assert r["available_bands"]
     for v in r["variants"]:
         for sid in v["segment_ids"]:
-            idx = ns.idx_of_id[sid]
-            seg = ns.net.segments[idx]
-            node = ns.engine.g.node_index.get(seg.u)
-            assert ns.engine.component_of_node.get(node) == comp["index"], \
-                "the router crossed between components"
+            seg = ns.net.segments[ns.idx_of_id[sid]]
+            assert ns.wg.component_of[seg.u] == comp["index"], \
+                "the router crossed between pieces of the network"
 
 
 def test_response_state_is_one_of_the_five(client, downtown):

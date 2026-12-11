@@ -20,7 +20,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from ..routing.engine import ENGINE_VERSION
+from ..routing.planner import ENGINE_VERSION
 from .config import settings
 from .db import init_db
 from .routers import admin, identity, missions, progress, routes

@@ -117,13 +117,13 @@ check('no sign-up wall — the app opens on mission control',
 check('no "walking as" bar before there is anybody to name',
   await page.locator('.whoami').count() === 0)
 check('the shared mission is stated first',
-  /every household in Blacksburg/i.test(await page.locator('.dash-mission').innerText()))
+  /every home in Blacksburg/i.test(await page.locator('.dash-mission').innerText()))
 
 log('\n2    mission control, signed out')
 const metricLabels = await page.locator('.dash-metrics .dash-label').allTextContents()
 check('three supporting metrics present', metricLabels.length === 3, metricLabels.join(' | '))
-check('households leads the metric row',
-  /households/i.test(metricLabels[0]), metricLabels.join(' | '))
+check('homes leads the metric row',
+  /homes/i.test(metricLabels[0]), metricLabels.join(' | '))
 // Assert the property, not the wording — the sentence is meant to be revisable.
 const sharedLine = await page.locator('.dash-shared').innerText()
 check('the numbers are declared as shared and town-wide',
@@ -202,7 +202,7 @@ const missionText = await page.locator('.mission').innerText()
 check('the walk has a title naming somewhere real',
   /\b(through|around|in|corridors)\b/i.test(firstTitle) && firstTitle.length > 12,
   firstTitle)
-check('says roughly how many households', /households|no homes/i.test(missionText),
+check('says roughly how many homes', /\bhomes?\b|no homes/i.test(missionText),
   missionText.split('\n')[1])
 check('says roughly how long', /About \d+ minutes/i.test(missionText))
 checkNone('mission card', FORBIDDEN_PARKING, missionText)

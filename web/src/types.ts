@@ -102,7 +102,10 @@ export interface MetricValue { value: number; definition: string }
 export interface Metrics {
   network_id: string
   network_version: string
-  percent_prayed_for: MetricValue & { numerator_miles: number; denominator_miles: number }
+  percent_prayed_for: MetricValue & {
+    numerator_homes: number; denominator_homes: number
+    numerator_miles: number; denominator_miles: number
+  }
   total_miles_walked: MetricValue
   estimated_households_prayed_for: MetricValue & { total: number; held_for_review: number }
   required_segments_total: number

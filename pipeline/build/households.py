@@ -320,79 +320,67 @@ def _hull(points):
     return hull.buffer(15.0)  # a little slack for units at the footprint edge
 
 
-def associate(households, eligible_segments, unresolved_places, cap_m=None):
-    """Attach each household to exactly one primary segment.
+# How far past the normal cap a home may reach for a street when nothing is closer.
+# D8 requires every home to have a home street; a far attachment is flagged LOW, never
+# dropped.
+FALLBACK_CAP_M = 600.0
+# A small preference for streets over footpaths, so a house attaches to the street it
+# fronts rather than to a path behind it. Same scale as the name-match bonus.
+STREET_BONUS_M = 8.0
 
-    Nearest eligible segment within `cap_m`, tie-broken by street-name match. A
-    household in a complex whose disposition is hold-everything is never attached — it
-    is reported instead. Units in partially-held complexes still associate if they are
-    within the cap; only the tail is held. Returns (links, unassociated, stats).
+
+def _entrance_segment(points, tree, seg_geoms, eligible_segments):
+    """The segment a complex is entered from: the walkable segment closest to any of its
+    units, preferring streets. Every unit in the complex shares it (D8b)."""
+    best = None
+    for p in points:
+        for idx in tree.query(p.buffer(FALLBACK_CAP_M)):
+            seg = eligible_segments[idx]
+            d = seg_geoms[idx].distance(p)
+            key = d - (STREET_BONUS_M * 3 if seg["segment_type"] == "STREET" else 0.0)
+            if best is None or key < best[0]:
+                best = (key, d, idx)
+    if best is None:
+        idx = tree.nearest(points[0])
+        return idx, seg_geoms[idx].distance(points[0])
+    return best[2], best[1]
+
+
+def associate(households, eligible_segments, unresolved_places, cap_m=None):
+    """Give every home exactly one home street (D8a, D8b).
+
+    - A home attaches to the nearest walkable segment within `cap_m`, any segment type,
+      with small bonuses for a street-name match and for streets over footpaths.
+    - Every unit of a complex with no mapped internal walkways attaches, as a group, to
+      the segment at the complex's entrance.
+    - A home with nothing within the cap attaches to its nearest walkable segment within
+      FALLBACK_CAP_M, flagged LOW. Only a home beyond that is left unassigned, and the
+      build reports it.
+
+    Returns (links, unassociated, stats).
     """
     cap_m = cap_m or curation.ASSOCIATION_CAP_M
     seg_geoms = [s["geometry"] for s in eligible_segments]
     tree = STRtree(seg_geoms) if seg_geoms else None
     links, unassociated = [], []
     stats = defaultdict(int)
+    if tree is None:
+        return [], [dict(h, reason="NO_SEGMENTS", detail="no walkable segments")
+                     for h in households], {"associated": 0,
+                                            "unassociated": len(households)}
 
+    # Entrance segment per held complex, computed once from all its units.
+    complex_points = defaultdict(list)
     for h in households:
         if h["place_name"] in unresolved_places:
-            stats["held_unresolved_complex"] += 1
-            unassociated.append(dict(h, reason="UNRESOLVED_COMPLEX",
-                                     detail=f"complex {h['place_name']!r} has no internal "
-                                            f"walkable network; held for review"))
-            continue
-        if tree is None:
-            unassociated.append(dict(h, reason="NO_SEGMENTS", detail="no eligible segments"))
-            continue
+            complex_points[h["place_name"]].append(h["point"])
+    entrance = {name: _entrance_segment(pts, tree, seg_geoms, eligible_segments)
+                for name, pts in complex_points.items()}
 
-        p = h["point"]
-        candidates = tree.query(p.buffer(cap_m))
-        if len(candidates) == 0:
-            stats["beyond_cap"] += 1
-            nearest_idx = tree.nearest(p)
-            d = seg_geoms[nearest_idx].distance(p)
-            unassociated.append(dict(h, reason="BEYOND_CAP",
-                                     detail=f"nearest eligible segment is {d:.0f} m away "
-                                            f"(cap {cap_m:.0f} m)"))
-            continue
-
-        scored = []
-        for idx in candidates:
-            seg = eligible_segments[idx]
-            dist = seg_geoms[idx].distance(p)
-            if dist > cap_m:
-                continue
-            name_match = (h["street_normalized"] is not None
-                          and h["street_normalized"] == seg["normalized_name"])
-            # Name match is the tie-break, not the primary key: a 12 m
-            # penalty-equivalent bonus, enough to win a corner lot but not to drag a
-            # household across a block.
-            #
-            # REQUIRED segments outrank connectors outright. Coverage obligations live
-            # on REQUIRED segments, so a household attached to a connector contributes
-            # to nothing a walker can complete — and the public count is defined as
-            # units served by REQUIRED coverage.
-            bonus = (12.0 if name_match else 0.0) + (1000.0 if seg["role"] == "REQUIRED" else 0.0)
-            scored.append((dist - bonus, dist, name_match, idx))
-        if not scored:
-            stats["beyond_cap"] += 1
-            unassociated.append(dict(h, reason="BEYOND_CAP", detail="no candidate within cap"))
-            continue
-
-        scored.sort()
-        _, dist, name_match, idx = scored[0]
+    def link(h, idx, dist, name_match, confidence, method, secondary=()):
         seg = eligible_segments[idx]
-
-        # Confidence reflects how much we trust this particular attachment.
-        if name_match and dist <= 40:
-            confidence = "HIGH"
-        elif name_match or dist <= 25:
-            confidence = "MEDIUM"
-        else:
-            confidence = "LOW"
         stats[f"confidence_{confidence.lower()}"] += 1
-
-        secondary = [eligible_segments[i]["id"] for _, _, _, i in scored[1:4]]
+        stats[f"method_{method.lower()}"] += 1
         stats[f"role_{seg['role'].lower()}"] += 1
         links.append(dict(
             household_key=h["key"],
@@ -401,12 +389,58 @@ def associate(households, eligible_segments, unresolved_places, cap_m=None):
             distance_m=round(dist, 2),
             name_match=name_match,
             confidence=confidence,
+            method=method,
             # Recorded for admin inspection; never counted (DEDUP: corner properties).
-            secondary_segment_ids=secondary,
+            secondary_segment_ids=list(secondary),
         ))
+
+    for h in households:
+        p = h["point"]
+        if h["place_name"] in entrance:
+            idx, dist = entrance[h["place_name"]]
+            link(h, idx, dist, False, "MEDIUM", "COMPLEX_ENTRANCE")
+            continue
+
+        scored = []
+        for idx in tree.query(p.buffer(cap_m)):
+            seg = eligible_segments[idx]
+            dist = seg_geoms[idx].distance(p)
+            if dist > cap_m:
+                continue
+            name_match = (h["street_normalized"] is not None
+                          and h["street_normalized"] == seg["normalized_name"])
+            # Name match is the tie-break, not the primary key: a 12 m bonus, enough to
+            # win a corner lot but not to drag a home across a block.
+            bonus = ((12.0 if name_match else 0.0)
+                     + (STREET_BONUS_M if seg["segment_type"] == "STREET" else 0.0))
+            scored.append((dist - bonus, dist, name_match, idx))
+
+        if scored:
+            scored.sort()
+            _, dist, name_match, idx = scored[0]
+            if name_match and dist <= 40:
+                confidence = "HIGH"
+            elif name_match or dist <= 25:
+                confidence = "MEDIUM"
+            else:
+                confidence = "LOW"
+            link(h, idx, dist, name_match, confidence, "NEAREST",
+                 [eligible_segments[i]["id"] for _, _, _, i in scored[1:4]])
+            continue
+
+        idx = tree.nearest(p)
+        dist = seg_geoms[idx].distance(p)
+        if dist <= FALLBACK_CAP_M:
+            link(h, idx, dist, False, "LOW", "FALLBACK_NEAREST")
+            continue
+        stats["beyond_fallback"] += 1
+        unassociated.append(dict(h, reason="BEYOND_FALLBACK",
+                                 detail=f"nearest walkable segment is {dist:.0f} m away "
+                                        f"(fallback cap {FALLBACK_CAP_M:.0f} m)"))
 
     stats["associated"] = len(links)
     stats["unassociated"] = len(unassociated)
+    stats["held_unresolved_complex"] = 0
     return links, unassociated, dict(stats)
 
 
@@ -424,6 +458,7 @@ def summarize(stats, links):
     units = stats["estimated_housing_units"]
     required = sum(1 for l in links if l["primary_segment_role"] == "REQUIRED")
     connector = len(links) - required
+    homes = len(links)
     return {
         # --- inputs, in order --------------------------------------------
         "residential_address_points": stats["residential_address_points"],
@@ -432,10 +467,12 @@ def summarize(stats, links):
         "units_associated_to_connector_only": connector,
         "units_held_for_review": units - len(links),
         # --- the public number -------------------------------------------
-        "public_label": "Estimated households prayed for",
-        "public_label_maps_to": "units_associated_to_required_coverage",
-        "public_value": required,
-        "method": "RESIDENTIAL_UNITS_ON_REQUIRED_COVERAGE",
+        "homes": homes,
+        "units_unassigned": units - homes,
+        "public_label": "Homes prayed for",
+        "public_label_maps_to": "homes",
+        "public_value": homes,
+        "method": "EVERY_HOME_HAS_ONE_HOME_STREET (D8)",
         "occupancy_model_applied": False,
         "occupancy_model_note": (
             "Deliberately none. A residential dwelling unit associated with a REQUIRED "
@@ -446,8 +483,8 @@ def summarize(stats, links):
             "-> drop non-dwellings: vacant / demolished / under construction "
             "-> drop duplicate normalized address keys "
             "= estimated housing units "
-            "-> associate each unit one-to-one with the nearest REQUIRED segment within "
-            "75 m (name-match tie-break; REQUIRED outranks connectors), holding units in "
-            "complexes a walker cannot pass "
-            "= units associated to REQUIRED coverage = the public number"),
+            "-> give each unit one home street: the nearest walkable segment within 75 m "
+            "(name-match and street-over-path tie-breaks), or the entrance segment of a "
+            "complex with no internal walkways, or the nearest segment within 600 m "
+            "= homes = the public denominator (D8)"),
     }

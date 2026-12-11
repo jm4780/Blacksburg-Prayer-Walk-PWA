@@ -88,12 +88,10 @@ export default function Dashboard({ nav, me, walk }: {
   const pct = m ? m.percent_prayed_for.value : null
   const done = m?.required_segments_complete ?? 0
   const total = m?.required_segments_total ?? 0
-  // The percentage is measured in MILES. Showing a segment count beneath it invited
-  // the reader to check the arithmetic against a different denominator and find it
-  // wrong: 100 of 1,582 segments is 6.3%, while the same state of the town is 4.5%
-  // by mileage. The sub-line now reports what the number above it actually measures.
-  const milesDone = m?.percent_prayed_for.numerator_miles ?? 0
-  const milesTotal = m?.percent_prayed_for.denominator_miles ?? 0
+  // The percentage is measured in HOMES (decision D8). The sub-line reports what the
+  // number above it actually measures, so the arithmetic can be checked.
+  const homesDone = m?.percent_prayed_for.numerator_homes ?? 0
+  const homesTotal = m?.percent_prayed_for.denominator_homes ?? 0
 
   return (
     <div className="dash">
@@ -117,7 +115,7 @@ export default function Dashboard({ nav, me, walk }: {
 
       <section className="dash-mission">
         <div className="dash-label">The mission</div>
-        <p>Pray for every household in Blacksburg, one street at a time.</p>
+        <p>Pray for every home in Blacksburg, one street at a time.</p>
       </section>
 
       {error && <p className="dash-error" role="alert">{error}</p>}
@@ -131,7 +129,7 @@ export default function Dashboard({ nav, me, walk }: {
           <div className="dash-pct-side">
             <div className="dash-label">Prayed for</div>
             <div className="dash-pct-sub">
-              {milesDone.toLocaleString()} of {milesTotal.toLocaleString()} miles
+              {homesDone.toLocaleString()} of {homesTotal.toLocaleString()} homes
             </div>
           </div>
         </div>
@@ -152,7 +150,7 @@ export default function Dashboard({ nav, me, walk }: {
           <MapView segments={segments} context="town" height="100%"
                    fitTo={frame} parks={map?.open_space} boundary={map?.boundary}
                    townRoads={map?.context}
-                   ariaLabel={`Town progress map: ${milesDone} of ${milesTotal} miles prayed for`} />
+                   ariaLabel={`Town progress map: ${homesDone} of ${homesTotal} homes prayed for`} />
         )}
         <div className="dash-legend">
           <span><i className="lg-done" /> Covered</span>
@@ -171,7 +169,7 @@ export default function Dashboard({ nav, me, walk }: {
           <span className="dash-metric-v">
             {(m?.estimated_households_prayed_for.value ?? 0).toLocaleString()}
           </span>
-          <span className="dash-label">Households</span>
+          <span className="dash-label">Homes</span>
         </button>
         <button className="dash-metric" onClick={() => setDefs(!defs)}
                 aria-expanded={defs}>
@@ -183,7 +181,7 @@ export default function Dashboard({ nav, me, walk }: {
           <span className="dash-metric-v">
             {(m?.total_miles_walked.value ?? 0).toLocaleString()}
           </span>
-          <span className="dash-label">Miles</span>
+          <span className="dash-label">Miles walked</span>
         </button>
       </section>
 
@@ -192,13 +190,13 @@ export default function Dashboard({ nav, me, walk }: {
       {defs && m && (
         <div className="dash-defs">
           <dl>
-            <dt>Households</dt><dd>{m.estimated_households_prayed_for.definition}</dd>
+            <dt>Homes</dt><dd>{m.estimated_households_prayed_for.definition}</dd>
             <dt>Streets</dt>
             <dd>
               Counted in <em>segments</em> — the pieces a street is split into between
               junctions, so one street is usually several. {done.toLocaleString()} of{' '}
-              {total.toLocaleString()} recorded. The percentage above is measured by
-              mileage, not by this count.
+              {total.toLocaleString()} streets with homes on them recorded. The
+              percentage above is measured in homes, not by this count.
             </dd>
             <dt>The map</dt>
             <dd>

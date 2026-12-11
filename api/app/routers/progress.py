@@ -197,9 +197,9 @@ def progress_map(db: Session = Depends(get_db), _: bool = Depends(geometry_or_40
 
     feats = []
     for s in ns.net.segments:
-        if not s.required:
-            continue
-        if s.campus_obligation == "ALTERNATIVE":
+        # Every home street, whatever its type (D8a). Streets with no homes are not
+        # part of the goal and are drawn only as context.
+        if not s.needed:
             continue
         if not s.coords:
             continue
@@ -237,7 +237,6 @@ def progress_map(db: Session = Depends(get_db), _: bool = Depends(geometry_or_40
         "context": _context_roads(),
         "excludes": ["household points", "residential addresses",
                      "per-segment household counts", "participant identity",
-                     "parallel campus walkways (ALTERNATIVE)",
                      "excluded private drives and limited-access roads",
                      "the connector network"],
     }

@@ -77,7 +77,7 @@ def responses(client, h, admin_h):
 # Sidewalk. Neither is residential, neither identifies anybody, and neither is derived
 # from the address data.
 MAP_FEATURE_PROPERTIES = {"id", "name", "kind", "done", "held",
-                          "road_class", "path_type"}
+                          "road_class", "path_type", "neighborhood"}
 
 
 def test_map_features_carry_only_permitted_properties(client, h):

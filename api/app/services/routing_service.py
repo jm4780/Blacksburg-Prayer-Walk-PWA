@@ -16,138 +16,50 @@ checked against what was served.
 """
 from __future__ import annotations
 
+import hashlib
 import secrets
 
-from ...routing.state import Route
-from .network_state import BANDS, NetworkService
+from ...routing import missions as mission_engine
+from ...routing import planner
+from ...routing.planner import ENGINE_VERSION, Walk
+from .network_state import NetworkService
 
 M_PER_MILE = 1609.344
-WALK_MPH = 3.0
+PACE_MPH = 3.0
 
-# Quality tolerance for diversity (§11). A seed is allowed to cost this much score
-# relative to the best seed tried; beyond it, the diversity is not worth the walk.
-DIVERSITY_QUALITY_TOLERANCE = 0.15
+# The sizes the "walk from here" screen offers, in miles. Names kept so stored requests
+# and the size control keep working.
+BANDS = [("Quick", 1.0), ("Short", 2.0), ("Medium", 3.5), ("Long", 5.0),
+         ("Extended", 7.5)]
+# How many nearby areas to try per size before giving up on that size.
+NEAR_AREAS_TRIED = 4
 
 
 def new_seed() -> int:
-    return secrets.randbelow(2**31 - 1)
+    # Planning is deterministic; the seed is recorded for the request contract only.
+    return secrets.randbelow(2**31)
 
 
 def minutes(miles: float) -> int:
-    return int(round(miles / WALK_MPH * 60))
+    return int(round(miles / PACE_MPH * 60.0))
 
 
-def _node_point(ns: NetworkService, r: Route) -> list | None:
-    """WGS84 [lon, lat] of the walk's start node, read off its first segment."""
-    if not r.seg_seq:
+def _node_point(ns: NetworkService, w: Walk) -> list | None:
+    c = ns.wg.coord.get(w.start_node)
+    return list(c) if c else None
+
+
+def _component_payload(ns: NetworkService, ci: int | None) -> dict | None:
+    if ci is None or ci >= len(ns.components):
         return None
-    seg = ns.net.segments[r.seg_seq[0]]
-    if not seg.coords:
-        return None
-    return list(seg.coords[0] if seg.u == r.start_node else seg.coords[-1])
-
-
-def _variant_payload(ns: NetworkService, band: str, target: float, v: dict,
-                     component, seed: int, network_version: str) -> dict:
-    """The 17 documented per-variant outputs.
-
-    Everything here is either an aggregate, a segment id, or public street geometry.
-    No household coordinate, address or count-per-segment leaves this function — the
-    household figure is a single number for the whole route.
-    """
-    r: Route | None = v.get("route")
-    resp = v.get("response")
-    base = dict(
-        # 1-3 identity
-        band=band,
-        target_miles=target,
-        available=r is not None,
-        # 4 response state (§10 late-opportunity states)
-        state=resp.state if resp else "NO_USEFUL_ROUTE_NEAR_START",
-        reason=resp.reason if resp else (v.get("unavailable") or ""),
-    )
-    if r is None:
-        base.update(
-            distance_miles=None, estimated_minutes=None, new_required_miles=None,
-            repeated_miles=None, efficiency=None, households=None,
-            walk_quality=None, segment_count=None, required_segment_count=None,
-            dead_end_returns_miles=None, closing_leg_miles=None,
-            nests_within_shorter=None, suggested_band=(resp.suggested_band if resp else None),
-            nearest_incomplete_miles=(resp.nearest_incomplete_miles if resp else None),
-            component=_component_payload(component),
-            score_components=None, segment_ids=[], required_segment_ids=[],
-            connector_segment_ids=[], geometry=None, campus_credited_miles=None,
-            route_score=None, start_point=None, end_point=None, seed=seed,
-            network_version=network_version, engine_version=_engine_version(),
-        )
-        return base
-
-    s = r.score
-    tr = r.traversals(ns.net)
-    dist = r.miles(ns.net)
-    base.update(
-        # 5-10 what the walk is
-        distance_miles=round(dist, 2),
-        estimated_minutes=minutes(dist),
-        new_required_miles=round(s.new_required_miles, 2),
-        repeated_miles=round(s.repeated_miles, 2),
-        efficiency=round(s.efficiency, 3),
-        households=s.households,
-        # 11-13 quality
-        walk_quality=s.walk_quality,
-        dead_end_returns_miles=round(tr["dead_end_return_miles"], 2),
-        closing_leg_miles=round(tr["closing_leg_miles"], 2),
-        # 14-15 structure
-        segment_count=len(r.seg_seq),
-        required_segment_count=len(r.required_covered(ns.net)),
-        nests_within_shorter=bool(v.get("nested")),
-        # 16 where it can be walked
-        component=_component_payload(component),
-        # 17 the transparent score, stored so a route can be re-scored later
-        score_components=s.components,
-        # coverage earned by walking a parallel campus walkway rather than the
-        # canonical side — surfaced so the claim is auditable, not silent
-        campus_credited_miles=round(s.credited_required_miles, 3),
-        suggested_band=(resp.suggested_band if resp else None),
-        nearest_incomplete_miles=(resp.nearest_incomplete_miles if resp else None),
-        segment_ids=ns.ids(r.seg_seq),
-        required_segment_ids=sorted(ns.required_ids(r.required_covered(ns.net))),
-        connector_segment_ids=sorted({ns.id_of_idx[i] for i in set(r.seg_seq)
-                                      if not ns.net.segments[i].required}),
-        # A closed walk, so start and end are the same node — reported as two fields
-        # anyway, because the contract promises both and a future open route would
-        # break a caller that assumed otherwise.
-        start_point=_node_point(ns, r),
-        end_point=_node_point(ns, r),
-        route_score=s.total,
-        seed=seed,
-        network_version=network_version,
-        engine_version=_engine_version(),
-    )
-    return base
-
-
-def _component_payload(c) -> dict | None:
-    if c is None:
-        return None
+    c = ns.components[ci]
     return dict(index=c.index, description=c.description,
                 classification=c.classification,
                 required_miles=round(c.required_miles, 3),
-                supported_bands=list(c.supports_bands or []),
-                # §9: a small area with less required mileage than the shortest band
-                # is offered as "complete this area", not as a sixth size.
-                complete_area_miles=(round(c.max_closed_walk_miles, 2)
-                                     if c.required_miles < BANDS[0][1] else None))
+                supported_bands=[b for b, _ in BANDS], complete_area_miles=None)
 
 
 def completion_state_version(state) -> str:
-    """A short, stable fingerprint of the completion state (§7).
-
-    Two requests with the same seed reproduce identical routes only if the town has
-    not changed underneath them. Storing this makes a failure to reproduce
-    *explainable* rather than mysterious.
-    """
-    import hashlib
     h = hashlib.sha256()
     for i in sorted(state.complete):
         h.update(str(i).encode())
@@ -155,63 +67,114 @@ def completion_state_version(state) -> str:
     return f"cs-{len(state.complete)}-{h.hexdigest()[:12]}"
 
 
+def _unavailable(band, target, state_name, reason, comp, seed, version):
+    return dict(
+        band=band, target_miles=target, available=False, state=state_name, reason=reason,
+        distance_miles=None, estimated_minutes=None, new_required_miles=None,
+        repeated_miles=None, efficiency=None, households=None, walk_quality=None,
+        dead_end_returns_miles=None, closing_leg_miles=None, segment_count=None,
+        required_segment_count=None, nests_within_shorter=None, component=comp,
+        score_components=None, campus_credited_miles=None, suggested_band=None,
+        nearest_incomplete_miles=None, segment_ids=[], required_segment_ids=[],
+        connector_segment_ids=[], start_point=None, end_point=None, route_score=None,
+        seed=seed, network_version=version, engine_version=ENGINE_VERSION, geometry=None)
+
+
+def _variant(ns, band, target, w: Walk, comp, seed, version):
+    net = ns.net
+    dist = w.miles(net)
+    new_m = sum(net.segments[i].length_m for i in w.credited) / M_PER_MILE
+    seen, repeated = set(), 0.0
+    for i in w.seg_seq:
+        if i in seen:
+            repeated += net.segments[i].length_m
+        seen.add(i)
+    covered = w.required_covered(net)
+    return dict(
+        band=band, target_miles=target, available=True, state="ROUTE_AVAILABLE",
+        reason="", distance_miles=round(dist, 2), estimated_minutes=minutes(dist),
+        new_required_miles=round(new_m, 2), repeated_miles=round(repeated / M_PER_MILE, 2),
+        efficiency=round(new_m / dist, 3) if dist else None, households=w.homes,
+        walk_quality=None, dead_end_returns_miles=None, closing_leg_miles=None,
+        segment_count=len(w.seg_seq), required_segment_count=len(covered),
+        nests_within_shorter=None, component=comp, score_components={},
+        campus_credited_miles=0.0, suggested_band=None, nearest_incomplete_miles=None,
+        segment_ids=ns.ids(w.seg_seq),
+        required_segment_ids=sorted(ns.ids(w.credited)),
+        connector_segment_ids=sorted({ns.id_of_idx[i] for i in set(w.seg_seq)
+                                      if not net.segments[i].needed}),
+        start_point=_node_point(ns, w), end_point=_node_point(ns, w), route_score=None,
+        seed=seed, network_version=version, engine_version=ENGINE_VERSION,
+        geometry=_line(ns, w))
+
+
 def generate(ns: NetworkService, lon: float, lat: float, state, seed: int,
              requested_family: str | None = None) -> dict:
-    """Run the engine for one request and return the full variant set.
+    """A walk from where the walker is, for each size: the nearest unfinished areas,
+    toured from the walker's own start point (CONTEXT.md: Walk)."""
+    net, wg = ns.net, ns.wg
+    start = wg.nearest_node(lon, lat)
+    ci = wg.component_of.get(start)
+    comp = _component_payload(ns, ci)
+    version = ns.manifest["canonical_network_version"]
+    todo = state.todo()
+    all_areas = planner.areas(net, wg, todo)
+    reserved = set(state.reserved)
+    here = [a for a in all_areas if a.component == ci]
+    dist = wg.dist_from([start])
 
-    `requested_family` narrows the response to one band. The default is to return all
-    of them: §7 prefers one response carrying every related variant, because the size
-    control has to be able to re-render without another round trip.
-    """
-    eng = ns.engine_with_seed(seed)
-    start = eng.snap(lon, lat)
-    component = eng.component_for(start)
-    variants = eng.variants(start, state)
-    if requested_family:
-        variants = [v for v in variants if v["name"] == requested_family] or variants
+    def area_dist(a):
+        return min(min(dist.get(net.segments[i].u, 1e18), dist.get(net.segments[i].v, 1e18))
+                   for i in a.members)
 
-    network_version = ns.manifest["canonical_network_version"]
-    payload = [_variant_payload(ns, v["name"], v["target_miles"], v, component,
-                                seed, network_version)
-               for v in variants]
+    def held(a):
+        return sum(1 for i in a.members if i in reserved) / len(a.members) > 0.5
 
-    # Route geometry, resolved server-side from the frozen network. Sent as one
-    # LineString per variant rather than per segment, because the browser only ever
-    # draws it.
-    geoms = {}
-    for v, p in zip(variants, payload):
-        r = v.get("route")
-        p["geometry"] = _line(ns, r) if r is not None else None
-        if r is not None:
-            geoms[p["band"]] = p["geometry"]
+    here.sort(key=lambda a: (held(a), area_dist(a), a.id))
 
-    available = [p for p in payload if p["available"]]
-    comp = _component_payload(component)
+    bands = [b for b in BANDS if not requested_family or b[0] == requested_family] or BANDS
+    variants = []
+    for band, target in bands:
+        budget_m = target * M_PER_MILE
+        w = None
+        for a in here[:NEAR_AREAS_TRIED]:
+            w, _ = mission_engine.walk_for_area(net, wg, a, all_areas, budget_m, todo,
+                                                start=start)
+            if w is not None and w.credited:
+                break
+            w = None
+        if w is not None:
+            variants.append(_variant(ns, band, target, w, comp, seed, version))
+        elif not here:
+            variants.append(_unavailable(
+                band, target, "SELECT_DIFFERENT_START_AREA",
+                "Every home reachable from here has been prayed for. Try another part "
+                "of town, or take a suggested walk.", comp, seed, version))
+        else:
+            variants.append(_unavailable(
+                band, target, "LONGER_ROUTE_REQUIRED",
+                "The nearest unfinished homes are too far for this size. Try a longer "
+                "walk.", comp, seed, version))
+
+    available = [v for v in variants if v["available"]]
     return dict(
         start_node=start,
-        coverage_area_id=(f"comp-{component.index}" if component is not None else None),
+        coverage_area_id=(f"comp-{ci}" if ci is not None else None),
         completion_state_version=completion_state_version(state),
-        seed=seed,
-        network_id=ns.net.network_id,
-        engine_version=_engine_version(),
-        component=_component_payload(component),
-        variants=payload,
-        available_bands=[p["band"] for p in available],
-        # The overall answer to "is there anything worth walking here?". Taken from
-        # the longest available band, because a Quick failure with a working Medium is
-        # not a no.
+        seed=seed, network_id=net.network_id, engine_version=ENGINE_VERSION,
+        component=comp, variants=variants,
+        available_bands=[v["band"] for v in available],
         state=(available[-1]["state"] if available
-               else (payload[-1]["state"] if payload else "NO_USEFUL_ROUTE_NEAR_START")),
-        routes=geoms,
+               else (variants[-1]["state"] if variants else "NO_USEFUL_ROUTE_NEAR_START")),
+        routes={v["band"]: v["geometry"] for v in available},
     )
 
 
 def _engine_version() -> str:
-    from ...routing.engine import ENGINE_VERSION
     return ENGINE_VERSION
 
 
-def _line(ns: NetworkService, route: Route) -> dict:
+def _line(ns: NetworkService, route) -> dict:
     """The walk as one ordered LineString in WGS84.
 
     Segment coordinate lists are stored in their own digitised direction, so each has
@@ -222,15 +185,12 @@ def _line(ns: NetworkService, route: Route) -> dict:
     for idx in route.seg_seq:
         seg = ns.net.segments[idx]
         pts = list(seg.coords)
-        if not pts:
-            continue
-        if seg.u == cur:
-            nxt = seg.v
-        else:
-            pts.reverse()
-            nxt = seg.u
-        if coords and coords[-1] == pts[0]:
-            pts = pts[1:]
-        coords.extend(pts)
+        nxt = seg.v if seg.u == cur else seg.u
+        if pts:
+            if seg.u != cur:
+                pts.reverse()
+            if coords and coords[-1] == pts[0]:
+                pts = pts[1:]
+            coords.extend(pts)
         cur = nxt
     return {"type": "LineString", "coordinates": coords}

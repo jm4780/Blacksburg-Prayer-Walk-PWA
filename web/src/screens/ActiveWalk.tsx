@@ -66,7 +66,7 @@ export default function ActiveWalk({ nav, walkId, onWalk }: {
             that describes the optimiser. Segment counts moved to the admin views. */}
         <p className="mission-line">
           About {walk.estimated_minutes} minutes · {walk.distance_miles} miles
-          {walk.households ? ` · approximately ${walk.households.toLocaleString()} households` : ''}
+          {walk.households ? ` · about ${walk.households.toLocaleString()} homes` : ''}
         </p>
       </div>
 

@@ -314,7 +314,7 @@ def network_manifest():
 @router.get("/review-queues")
 def review_queues():
     """Open review items, read from the pipeline's own artifacts."""
-    root = os.path.join(net_mod.OUT_ROOT, settings().snapshot_date, "review")
+    root = os.path.join(net_mod.OUT_ROOT, network_service().net.snapshot_date, "review")
 
     def load(name):
         path = os.path.join(root, name)
@@ -516,7 +516,7 @@ def _tally_bool(values):
 
 
 def _engine_version():
-    from ...routing.engine import ENGINE_VERSION
+    from ...routing.planner import ENGINE_VERSION
     return ENGINE_VERSION
 
 
@@ -546,7 +546,7 @@ def all_feedback(limit: int = 200, db: Session = Depends(get_db)):
 @router.get("/connector-candidates")
 def connector_candidates():
     """The prioritised campus-edge connector review (Phase 3.1 §3)."""
-    path = os.path.join(net_mod.OUT_ROOT, settings().snapshot_date, "review",
+    path = os.path.join(net_mod.OUT_ROOT, network_service().net.snapshot_date, "review",
                         "connector-candidates.json")
     if not os.path.exists(path):
         raise HTTPException(status.HTTP_404_NOT_FOUND,

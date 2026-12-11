@@ -138,7 +138,7 @@ def accept(mission_id: str, minutes: int = Query(45, ge=5, le=240),
         engine_version=chosen.meta.get("engine", {}).get("engine_version")
         or _engine_version(),
         start_node=chosen.start.node_index, start_source="MISSION",
-        seed=ns.engine.cfg.random_seed,
+        seed=0,
         coverage_area_id=f"mission-{chosen.id}",
         completion_state_version=routing.completion_state_version(state),
         requested_family=f"{svc.clamp_minutes(minutes)}min",
@@ -160,7 +160,7 @@ def accept(mission_id: str, minutes: int = Query(45, ge=5, le=240),
         planned_required_ids=chosen.required_segment_ids,
         planned_connector_ids=connectors,
         seed=req.seed,
-        score_components=(chosen.route.score.components if chosen.route.score else {}))
+        score_components={})
     db.add(walk)
     db.commit()
     res_svc.reserve(db, walk, chosen.required_segment_ids)
@@ -171,5 +171,5 @@ def accept(mission_id: str, minutes: int = Query(45, ge=5, le=240),
 
 
 def _engine_version() -> str:
-    from ...routing.engine import ENGINE_VERSION
+    from ...routing.planner import ENGINE_VERSION
     return ENGINE_VERSION

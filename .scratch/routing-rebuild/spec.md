@@ -1,6 +1,6 @@
 # Spec: Rebuild walk planning around homes
 
-Status: ready-for-agent
+Status: done (2026-12-11). See D8 "what was built" in docs/03-decisions.md.
 
 Rules and vocabulary: `CONTEXT.md`. Decision: D8 in `docs/03-decisions.md`.
 

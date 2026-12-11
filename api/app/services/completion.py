@@ -202,17 +202,18 @@ def metrics(db: Session, ns: NetworkService) -> dict:
         network_id=ns.net.network_id,
         network_version=ns.manifest["canonical_network_version"],
         percent_prayed_for=dict(
-            value=round(100.0 * miles_done / denom, 1) if denom else 0.0,
+            value=(round(100.0 * households / ns.total_households_on_required, 1)
+                   if ns.total_households_on_required else 0.0),
+            numerator_homes=households,
+            denominator_homes=ns.total_households_on_required,
             numerator_miles=round(miles_done, 2),
             denominator_miles=round(denom, 2),
             definition=(
-                "Required mileage recorded as prayed for, divided by all required "
-                "mileage in the denominator. Required means public streets, confirmed "
-                "town trails, and one canonical pedestrian corridor per campus street. "
-                "Excluded private drives, limited-access highways and the gated Smart "
-                "Road are not in either half. Mileage in areas nobody may lawfully "
-                "walk is removed from the denominator; mileage we simply cannot route "
-                "to on its own is not."),
+                "Homes prayed for, divided by all homes in Blacksburg (decision D8). "
+                "A home is a dwelling unit from the Town's 911 address points: a house "
+                "or an apartment. Each home has one home street, and it counts as "
+                "prayed for once someone walks that street. Apartment complexes with "
+                "no mapped internal paths count through the street at their entrance."),
         ),
         total_miles_walked=dict(
             value=round(float(walked), 1),
@@ -226,13 +227,11 @@ def metrics(db: Session, ns: NetworkService) -> dict:
             value=households,
             total=ns.total_households_on_required,
             definition=(
-                "An ESTIMATE. Dwelling units from the town's 911 address points, "
-                "deduplicated, each associated with one required street or trail "
-                "segment, counted once when that segment is recorded as prayed for. "
-                "It is a count of residential units, not of occupied households, and "
-                "no occupancy model is applied. Units inside apartment complexes with "
-                "no mapped internal walkway are held out entirely rather than assigned "
-                "to a frontage street."),
+                "An ESTIMATE. Dwelling units from the Town's 911 address points, deduplicated, each "
+                "given exactly one home street, counted once when that street is "
+                "recorded as prayed for. A count of homes, not of occupied households; "
+                "no occupancy model is applied. Dorm rooms are not yet included: no "
+                "dorm locations are in the Town's data."),
             held_for_review=ns.net.stats["households_held"],
         ),
         required_segments_total=ns.net.stats["required_segments"],

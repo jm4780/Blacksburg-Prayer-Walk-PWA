@@ -27,7 +27,7 @@ import time
 from collections import OrderedDict
 
 from ...routing import missions as mission_engine
-from ...routing.engine import ENGINE_VERSION
+from ...routing.planner import ENGINE_VERSION
 from ..config import settings
 from .network_state import NetworkService
 
@@ -106,7 +106,7 @@ def slate(ns: NetworkService, state, minutes: int, reserved_indices=None,
         return hit[1]
 
     budget = minutes_to_miles(clamp_minutes(minutes))
-    found = mission_engine.discover(ns.net, ns.engine, state, budget,
+    found = mission_engine.discover(ns.net, ns.wg, state, budget,
                                     reserved_indices=reserved_indices, slate_size=size)
     _CACHE[key] = (now, found)
     _CACHE.move_to_end(key)
@@ -163,10 +163,9 @@ def describe(m, ns: NetworkService) -> dict:
     is_campus = name == CAMPUS_LABEL
 
     # --- title ----------------------------------------------------------------
-    if m.completes_cluster and name:
+    finishes = set(m.meta.get("finishes_labels") or ())
+    if name and name in finishes:
         title = f"Finish the remaining streets in {name}"
-    elif m.completes_cluster and streets:
-        title = f"Finish the remaining streets around {streets[0]}"
     elif is_campus:
         title = "Pray through the Virginia Tech campus corridors"
     elif name and share >= 0.6:
@@ -184,9 +183,11 @@ def describe(m, ns: NetworkService) -> dict:
     # A route with no residential units is not without value; it just needs different
     # words. Never print "0 households".
     if m.value >= 25:
-        households = f"Approximately {m.value:,} households"
-    elif m.value > 0:
-        households = f"About {m.value} households"
+        households = f"About {m.value:,} homes"
+    elif m.value > 1:
+        households = f"{m.value} homes"
+    elif m.value == 1:
+        households = "1 home"
     elif is_campus:
         households = "Campus walkways — no homes on this route"
     else:

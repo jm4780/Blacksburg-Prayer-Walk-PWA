@@ -23,11 +23,12 @@ starts. Pray while walking. Confirm the streets covered. Watch the town fill in.
 | 3.7 | The Prayer Walk map design system — a self-hosted cartography | ✅ Complete |
 | 4 | Pilot (3–5 people) | **GO** — **public release still blocked on licensing gate G1** |
 
-**Canonical network `v1.3` · `bbg-net-v1.3-e1284e6001ff54f5` · routing engine `2.1.1`**
+**Canonical network `v2.0` · walk planner `3.0.0`** — coverage is measured in homes
+(decision D8, `CONTEXT.md`).
 
-v1.3 adds Town neighbourhood names to required segments. The content checksum is
-unchanged from v1.2 because neighbourhood is presentation only — no geometry, no
-obligation and no denominator moved, and v1.2 routes still replay.
+v2.0 counts 18,164 homes, each with one home street (apartment complexes through their
+entrance street), and the planner reaches every one of them: the whole-town simulation
+in `tests/test_planner.py` walks suggested missions until 100% of homes are prayed for.
 
 145.588 required miles (123.807 street · 10.423 trail · 11.359 campus) across 9 valid
 routing components, with 11,024 households associated to required coverage.
@@ -54,13 +55,12 @@ The canonical network is rebuilt from source snapshots — neither is committed,
 python3 -m pipeline.sources.fetch
 python3 -m pipeline.build.run
 python3 -m pipeline.build.crc_review
-python3 -m api.routing.freeze
 ```
 
 Tests:
 
 ```bash
-python3 -m pytest                                  # 132 backend tests
+python3 -m pytest                                  # backend tests, incl. a whole-town simulation
 cd web && npm test                                 # 16 component tests
 cd web && node e2e/slice.mjs                       # 95 end-to-end assertions
 cd web && node e2e/verify-build.mjs                # 13 build-identity checks
@@ -75,7 +75,7 @@ python3 web/e2e/seed_admin.py
 
 ```
 pipeline/    fetch -> normalize -> split -> classify -> connect -> households -> report
-api/routing/ the routing engine (cluster-first -> GRASP -> local search) and
+api/routing/ the walk planner (areas -> rural postman tour -> trim to the time given) and
              mission discovery, both domain-neutral — no prayer concepts below here
 api/app/     FastAPI: identity, missions, route generation, walks, reservations,
              progress, admin. Every prayer-specific word in the product lives here.

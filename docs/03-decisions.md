@@ -207,6 +207,31 @@ people, not pavement.
   built to these rules (finish an area, include dead ends, no penalty for walking back
   out of one). Keep the map, app shell and data pipeline.
 
+### D8 — what was built (2026-12-11)
+
+Made during the build without stopping to ask; each is easy to reverse.
+
+- **Fresh Town data.** Rebuilt from snapshots fetched 2026-12-11. 18,168 dwelling units;
+  18,164 now have a home street (4 are more than 600 m from any walkable segment and
+  are listed in `review/unassociated-households.json`). The app loads the newest build
+  on disk (`BPW_SNAPSHOT_DATE=latest`). ⚠️ Segment ids come from the rebuild, so a
+  database holding completions from the 2026-08-03 network should be reset; the pilot
+  data was demo data.
+- **Drawing gaps are bridged.** Where a path ends within 35 m of another piece of the
+  network (10 m for street-to-street), a short `GAP-…` connector joins them. 97 such
+  gaps; they took the pieces holding homes off the main network from 33 to 7. ⚠️ Check:
+  this joins the Corporate Research Center to town along the Huckleberry Trail and
+  Research Center Drive Trail (a trail-to-trail gap, not a highway crossing).
+- **Dorms are not counted yet.** The Town's data has no dorm locations (docs/07 §5.5),
+  and VT's GIS is not reachable from the build environment. Adding them needs a list of
+  halls with locations and room counts; the entrance-street rule then applies.
+- **Walk-from-here sizes stay** (Quick … Extended) so the existing screen works; each is
+  now the planner run from the walker's own spot.
+- **A walk longer than asked** is offered only when nothing left fits the time (a long
+  trail segment, say), and shows its real length.
+- **Walk titles** say "Finish …" only when the walk finishes every remaining street in
+  that neighbourhood.
+
 ---
 
 ## Open decisions

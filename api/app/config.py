@@ -56,7 +56,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./bpw.db"
 
     # Canonical network snapshot to serve.
-    snapshot_date: str = "2026-08-03"
+    snapshot_date: str = "latest"
 
     # Opaque participant tokens are stored only as a hash. This pepper is mixed in so a
     # stolen database does not yield working tokens. MUST be set outside development.

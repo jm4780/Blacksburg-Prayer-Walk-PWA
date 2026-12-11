@@ -381,8 +381,11 @@ def main():
           f"residential={hstats['residential_address_points']} "
           f"housing units={hstats['estimated_housing_units']}")
 
-    eligible = [s for s in segments if s["role"] in ("REQUIRED", "OPTIONAL_CONNECTOR")
-                and s["walkable"]]
+    # Homes attach to any segment a walker can actually be routed along (D8a): the
+    # same test the routing graph uses, so a home never lands on a segment no walk
+    # can include.
+    from api.routing.network import in_routing_graph
+    eligible = [s for s in segments if in_routing_graph(s)[0]]
     profiles = hh.profile_complexes(household_records, eligible)
 
     unresolved_places, complex_report = set(), []

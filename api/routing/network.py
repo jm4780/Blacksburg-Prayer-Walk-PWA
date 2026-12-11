@@ -32,7 +32,11 @@ M_PER_MILE = 1609.344
 #        review and still held out of the graph; Smart Road still EXCLUDED.
 #   1.1  Phase 2b.1: Smart Road reclassified REQUIRED -> EXCLUDED.
 #   1.0  Phase 2a.1 candidate freeze.
-NETWORK_VERSION = "1.3"
+#   2.0  D8: coverage is measured in homes. A segment is *needed* when it is the home
+#        street of at least one home, whatever its type; REQUIRED/OPTIONAL_CONNECTOR is
+#        kept as source metadata only. Every home has exactly one home street, and
+#        campus walkway partial credit is retired (walkways are ordinary segments).
+NETWORK_VERSION = "2.0"
 
 # --- routing-graph membership (Phase 2b Step 2) -----------------------------
 #
@@ -108,8 +112,14 @@ class Segment:
         return self.length_m / M_PER_MILE
 
     @property
+    def needed(self) -> bool:
+        """The home street of at least one home (D8a). The to-do list is made of these."""
+        return self.households > 0
+
+    @property
     def required(self) -> bool:
-        return self.role == "REQUIRED"
+        # Kept as the name the app layer uses. Since D8 it means `needed`.
+        return self.needed
 
 
 @dataclass
@@ -138,28 +148,76 @@ class Network:
         return self.segments[idx]
 
     def credited(self, walked: set) -> set:
-        """Canonical REQUIRED segments earned by walking parallel campus walkways.
+        """Segments credited beyond those walked. None since D8: a segment counts when
+        it is walked, and campus walkways are ordinary segments with their own homes."""
+        return set()
 
-        Spec §4.2: walking one side of a corridor counts. Network v1.2 promotes the
-        canonical side of each campus corridor to REQUIRED, so without this a walker
-        who took the other sidewalk would be told the corridor is still unprayed-for.
 
-        Credit is additive across the alternatives actually walked, because canonical
-        and alternative walkways are not split at the same points — one 100 m walkway
-        beside a 300 m canonical segment covers a third of it, and only the union of
-        what was walked can answer whether the corridor was really covered. A canonical
-        segment is credited once the fractions reach `satisfy_share`.
+# Pieces of the walkable network that end this close to another piece are drawing gaps
+# in the source data (a footpath digitised 5 m short of the street it meets), not real
+# barriers. Wider gaps — a highway, a fence — are left alone.
+GAP_BRIDGE_M = 35.0
 
-        Returns only segments NOT in `walked`, so callers can union without care.
-        """
-        if not self.alt_credit:
-            return set()
-        acc = defaultdict(float)
-        for i in walked:
-            for c, f in self.alt_credit.get(i, ()):
-                acc[c] += f
-        return {c for c, f in acc.items()
-                if f >= self.satisfy_share and c not in walked}
+
+def _bridge_gaps(segments: list) -> int:
+    """Join pieces of the network separated only by a drawing gap, with a short
+    straight connector segment (id GAP-<a>-<b>, no homes). Returns how many were added.
+    Deterministic: the closest gap is bridged first, repeatedly, until none is left."""
+    from scipy.spatial import cKDTree
+
+    def components():
+        parent = {}
+
+        def find(x):
+            parent.setdefault(x, x)
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+        for sg in segments:
+            a, b = find(sg.u), find(sg.v)
+            if a != b:
+                parent[max(a, b)] = min(a, b)
+        return {n: find(n) for n in parent}
+
+    coord = {}
+    for sg in segments:
+        if sg.coords:
+            coord.setdefault(sg.u, tuple(sg.coords[0]))
+            coord.setdefault(sg.v, tuple(sg.coords[-1]))
+    nodes = sorted(coord)
+    if not nodes:
+        return 0
+    xy = np.array([(coord[n][0] * 88_800.0, coord[n][1] * 111_320.0) for n in nodes])
+    tree = cKDTree(xy)
+    pairs = sorted((float(np.hypot(*(xy[i] - xy[j]))), nodes[i], nodes[j])
+                   for i, j in tree.query_pairs(GAP_BRIDGE_M))
+    # A footpath that stops short of a street is a drawing gap. Two streets ending near
+    # each other are more likely separated by something real (a highway, a barrier),
+    # so street-to-street gaps are bridged only when they are tiny.
+    street_only = defaultdict(lambda: True)
+    for sg in segments:
+        if sg.segment_type != "STREET":
+            street_only[sg.u] = False
+            street_only[sg.v] = False
+    added = 0
+    comp = components()
+    for d, a, b in pairs:
+        if comp.get(a) == comp.get(b):
+            continue
+        if street_only[a] and street_only[b] and d > 10.0:
+            continue
+        segments.append(Segment(
+            id=f"GAP-{a}-{b}", idx=len(segments), u=a, v=b, length_m=max(d, 0.5),
+            role="OPTIONAL_CONNECTOR", segment_type="PEDESTRIAN_CONNECTOR",
+            display_name=None, normalized_name=None, households=0, is_dead_end=False,
+            walk_stress=2, access_type=None, campus_obligation=None,
+            campus_corridor=None, connector_class="GAP_BRIDGE", neighborhood=None,
+            road_class=None, path_type=None, is_derived=True,
+            coords=[list(coord[a]), list(coord[b])]))
+        added += 1
+        comp = components()
+    return added
 
 
 def _checksum(rows) -> str:
@@ -170,7 +228,16 @@ def _checksum(rows) -> str:
     return h.hexdigest()[:16]
 
 
-def load(date: str = "2026-08-03", quiet: bool = False) -> Network:
+def latest_build_date() -> str | None:
+    """The newest pipeline build on disk that has a segment file."""
+    dates = sorted(d for d in os.listdir(OUT_ROOT) if os.path.exists(
+        os.path.join(OUT_ROOT, d, "segments.geojson"))) if os.path.isdir(OUT_ROOT) else []
+    return dates[-1] if dates else None
+
+
+def load(date: str = "latest", quiet: bool = False) -> Network:
+    if date in (None, "", "latest"):
+        date = latest_build_date() or "latest"
     outdir = os.path.join(OUT_ROOT, date)
     with open(os.path.join(outdir, "segments.geojson")) as f:
         feats = json.load(f)["features"]
@@ -216,6 +283,8 @@ def load(date: str = "2026-08-03", quiet: bool = False) -> Network:
             satisfies=list(p.get("satisfies") or []),
         ))
 
+    bridges = _bridge_gaps(segments)
+
     # Resolve coverage credit from segment ids to routing indices. A credit pointing at
     # a canonical segment that is not in the routing graph is dropped rather than
     # silently kept as a dangling id.
@@ -238,7 +307,7 @@ def load(date: str = "2026-08-03", quiet: bool = False) -> Network:
         if s.v != s.u:
             adjacency.setdefault(s.v, []).append((s.u, s.idx))
 
-    req = [s for s in segments if s.required]
+    req = [s for s in segments if s.needed]
     conn = [s for s in segments if s.role == "OPTIONAL_CONNECTOR" and not s.is_derived]
     der = [s for s in segments if s.is_derived]
     campus = [s for s in segments if s.campus_obligation == "CANONICAL"]
@@ -251,6 +320,7 @@ def load(date: str = "2026-08-03", quiet: bool = False) -> Network:
     totals = report["totals"]
     stats = dict(
         routing_segments=len(segments),
+        gap_bridges=bridges,
         routing_nodes=len(adjacency),
         required_segments=len(req),
         required_miles=mi(req),
@@ -278,8 +348,9 @@ def load(date: str = "2026-08-03", quiet: bool = False) -> Network:
         # From the canonical build, for the record — excluded mileage is not routable.
         excluded_miles=totals["EXCLUDED"]["miles"],
         canonical_total_miles=totals["ALL"]["miles"],
-        households_on_required=report["households"]["units_associated_to_required_coverage"],
-        households_held=report["households"]["units_held_for_review"],
+        households_on_required=sum(s.households for s in segments),
+        households_held=report["households"].get("units_unassigned",
+                                                 report["households"]["units_held_for_review"]),
         households_on_segments_in_graph=sum(s.households for s in segments),
     )
 
