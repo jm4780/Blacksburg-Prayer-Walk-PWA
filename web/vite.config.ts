@@ -28,14 +28,24 @@ function buildStamp() {
 
 const STAMP = buildStamp()
 
+// `npm run build:demo`: the whole app as one static folder that runs with no server
+// (a Claude artifact). Relative paths, no service worker. See src/demo/backend.ts.
+const DEMO = Boolean(process.env.VITE_DEMO)
+
 export default defineConfig({
+  base: DEMO ? './' : '/',
+  build: DEMO ? { outDir: 'dist-demo', emptyOutDir: true } : undefined,
   define: {
     __BUILD_ID__: JSON.stringify(STAMP.id),
     __BUILT_AT__: JSON.stringify(STAMP.at),
   },
   plugins: [
     react(),
-    VitePWA({
+    DEMO && {
+      name: 'demo-search-meta',
+      transformIndexHtml: (html: string) => html.replace('</title>', '</title>\n    <meta name="claude:search" content="A mobile prayer-walk app for the town of Blacksburg. It suggests a walking loop for the time you have, shows it on a dark town map, and records the streets you walked so the town-wide count of homes prayed for goes up. Works like a route planner with a shared progress tracker.">'),
+    },
+    !DEMO && VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
       manifest: {

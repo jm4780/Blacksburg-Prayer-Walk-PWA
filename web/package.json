@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:demo": "VITE_DEMO=1 vite build && mkdir -p dist-demo/demo && cp demo/data/*.json dist-demo/demo/ && node demo/pack.mjs"
   },
   "dependencies": {
     "@fontsource/archivo": "^5.3.0",

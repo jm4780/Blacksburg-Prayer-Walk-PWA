@@ -325,7 +325,8 @@ export default function MapView({
       // Clear the test handle if it still points at this instance, so a probe after
       // unmount fails loudly instead of quietly querying a dead map's empty sources.
       if ((window as any).__bpwMap === m) delete (window as any).__bpwMap
-      m.remove()
+      // remove() throws if the map never got a GPU (no WebGL); unmounting must not crash the app.
+      try { m.remove() } catch { /* nothing to tear down */ }
       map.current = null
     }
   }, [])

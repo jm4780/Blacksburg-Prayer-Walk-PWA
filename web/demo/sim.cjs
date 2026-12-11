@@ -1,5 +1,5 @@
-const P = require('./planner.js');
-const net = new P.Network(require('./town.json'));
+require('../src/demo/planner.js'); const P = globalThis.Planner;
+const net = new P.Network(require('./data/town.json'));
 const todo = new Set(net.S.filter(s => s.homes > 0).map(s => s.idx));
 let done = 0, walks = 0, t0 = Date.now(), lens = [], over = 0, maxT = 0;
 while (todo.size && walks < 400) {

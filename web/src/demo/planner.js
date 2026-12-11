@@ -43,7 +43,7 @@ function Network(data) {
     id: r[0], idx, u: r[1], v: r[2], len: r[3], homes: r[4],
     name: r[5] >= 0 ? data.names[r[5]] : null,
     hood: r[6] >= 0 ? data.hoods[r[6]] : null,
-    coords: r[7],
+    coords: r[7], derived: !!r[8],
   }));
   this.S = S; this.snapshot = data.snapshot;
   this.idxOf = new Map(S.map(s => [s.id, s.idx]));
@@ -497,5 +497,5 @@ function legs(net, w) {
 }
 
 const api = { Network, areas, tour, plan, walkForArea, discover, fromHere, line, legs, MI };
-if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Planner = api;
-})(typeof self !== 'undefined' ? self : this);
+if (typeof module !== 'undefined' && module.exports) module.exports = api; root.Planner = api;
+})(globalThis);
