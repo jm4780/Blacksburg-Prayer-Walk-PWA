@@ -2,197 +2,298 @@
    visual polish, and every rule here earns its place by making something readable
    one-handed, outdoors, at arm's length. */
 
+/*
+ * THE DARK SYSTEM, PROMOTED.
+ *
+ * These eleven values were declared on `.dash` and nowhere else, which meant the
+ * dashboard was the only screen that could see them — every other screen inherited the
+ * light `:root` theme below and there was no way to reach the dark one short of
+ * re-declaring the whole block. That is exactly how a product ends up with two of every
+ * colour, so they are here now: one system, one place, inherited by everything.
+ *
+ * The light tokens that used to sit under this are gone. They were kept while screens
+ * still referenced them; the last reference went with the screen-level retheme below,
+ * and a second palette that nothing reads is not a fallback, it is an invitation to
+ * start a third. `color-scheme: dark` went with them — it was still telling the browser
+ * to draw range tracks, checkboxes, scrollbars and autofill in light mode on top of all
+ * this, which is the one part of the light theme CSS could not paint over.
+ */
 :root {
-  --ink: #1a1a18;
-  --muted: #5f6260;
-  --paper: #faf9f6;
-  --card: #ffffff;
-  --line: #e2e0d9;
-  --green: #1f3d2b;
-  --gold: #b5801f;
-  --red: #9b2c2c;
-  --done: #2f7d4f;
-  --todo: #c8c5bc;
-  --held: #d99a2b;
-  --radius: 10px;
-  color-scheme: light;
+  --d-bg: #14171A;
+  --d-panel: #1B1F22;
+  --d-paper: #F7F5F1;
+  --d-ink: #E7E4DE;
+  --d-muted: #8B9392;
+  --d-dim: #9AA0A0;
+  --d-faint: #7E8686;
+  /* Declared with the rest for completeness. It is the map's "covered" green and has
+     never been a UI colour — the accent is --d-orange. Do not reach for it. */
+  --d-green: #5E9B7E;
+  --d-orange: #E4712C;
+  --d-rule: rgba(247, 245, 241, .12);
+  --d-rule-2: rgba(247, 245, 241, .18);
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
-  background: var(--paper);
-  color: var(--ink);
-  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--d-bg);
+  color: var(--d-ink);
+  font: 400 15px/1.5 Archivo, system-ui, -apple-system, sans-serif;
   -webkit-text-size-adjust: 100%;
 }
 
-.app { min-height: 100dvh; display: flex; flex-direction: column; }
+.app { min-height: 100dvh; display: flex; flex-direction: column;
+       background: var(--d-bg); color: var(--d-ink); }
 
 .topbar {
   position: sticky; top: 0; z-index: 10;
-  display: flex; align-items: center; justify-content: space-between; gap: .5rem;
-  padding: .6rem .9rem;
-  padding-top: max(.6rem, env(safe-area-inset-top));
-  background: var(--green); color: #fff;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 4px 24px;
+  padding-top: max(4px, env(safe-area-inset-top));
+  background: var(--d-bg); color: var(--d-ink);
+  border-bottom: 1px solid var(--d-rule);
 }
-.topbar .brand { font-weight: 650; font-size: .95rem; }
+.topbar .brand { font: 800 17px/1 Archivo, sans-serif; color: var(--d-paper); }
+/* The bar's own padding came down as the buttons inside it went up to the 44px
+   minimum, so the shell grew by three pixels rather than fifteen. */
 .topbar button {
+  display: inline-flex; align-items: center; min-height: 44px;
   background: none; border: 0; color: inherit; font: inherit;
-  padding: .35rem .5rem; border-radius: 6px; cursor: pointer;
+  padding: 6px 8px; border-radius: 8px; cursor: pointer;
 }
-.topbar nav { display: flex; gap: .15rem; }
-.topbar nav button { font-size: .85rem; opacity: .9; }
-.topbar button:active { background: rgba(255,255,255,.15); }
+.topbar nav { display: flex; gap: 4px; }
+.topbar nav button { font: 500 13px/1 Archivo, sans-serif; color: var(--d-dim); }
+.topbar button:active { background: var(--d-rule); color: var(--d-paper); }
 
-main { flex: 1; }
+main { flex: 1; background: var(--d-bg); }
 
 .whoami {
-  display: flex; align-items: center; justify-content: space-between; gap: .6rem;
-  padding: .45rem .9rem; font-size: .82rem;
-  background: #f1efe8; border-bottom: 1px solid var(--line); color: var(--muted);
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  /* No vertical padding: "Switch person" is a 44px target and it sets the height of
+     the row, rather than adding to it. */
+  min-height: 44px; padding: 0 24px; font-size: 12px;
+  background: var(--d-panel); border-bottom: 1px solid var(--d-rule);
+  color: var(--d-muted);
 }
-.whoami strong { color: var(--ink); }
+.whoami strong { color: var(--d-ink); }
 .whoami .link { white-space: nowrap; }
 
-.fine.centered { text-align: center; margin-top: .5rem; }
+.fine.centered { text-align: center; margin-top: 8px; }
+
+/* A bare `<a>` and a bare `<ul>` inside a screen were left to the browser, which on a
+   dark page means a violet nobody chose (#9E9EFF) and a 40px disc-bulleted list on
+   15px margins. Both only survive on Admin, which is exactly why they survived — but
+   the bar says every screen, and these are two rules. `:where()` so any class on the
+   element still wins. */
+:where(.screen, .card, .note) a { color: var(--d-orange); text-decoration: underline;
+  text-underline-offset: 2px; }
+:where(.screen, .card, .note) ul { margin: 0 0 12px; padding-left: 18px; }
+:where(.screen, .card, .note) li { margin: 0 0 6px; }
+:where(.screen, .card, .note) li::marker { color: var(--d-faint); }
 
 .screen {
-  padding: 1rem .9rem 3rem;
-  padding-bottom: max(3rem, env(safe-area-inset-bottom));
+  padding: 20px 24px 26px;
+  padding-bottom: calc(26px + env(safe-area-inset-bottom));
   max-width: 720px; margin: 0 auto;
 }
 .screen.narrow { max-width: 460px; }
 
-h1 { font-size: 1.4rem; margin: .3rem 0 .8rem; }
-h2 { font-size: 1.05rem; margin: 1.4rem 0 .5rem; }
-h3 { font-size: .95rem; margin: 1rem 0 .35rem; }
+h1 { font: 700 24px/1.2 Archivo, sans-serif; color: var(--d-paper); margin: 4px 0 12px; }
+h2 { font: 600 18px/1.3 Archivo, sans-serif; color: var(--d-paper); margin: 26px 0 8px; }
+h3 { font: 600 15px/1.35 Archivo, sans-serif; color: var(--d-paper); margin: 18px 0 6px; }
 
-.lede { color: var(--muted); margin: 0 0 1rem; }
-.muted { color: var(--muted); }
-.fine { font-size: .82rem; color: var(--muted); margin-top: 1rem; }
-.error { color: var(--red); font-weight: 500; }
+.lede { color: var(--d-dim); margin: 0 0 18px; }
+.muted { color: var(--d-dim); }
+.fine { font-size: 12px; color: var(--d-muted); margin-top: 18px; }
+.error { color: var(--d-orange); font-weight: 500; }
+
+/*
+ * PARAGRAPH RHYTHM.
+ *
+ * The UA gives every <p> a 1em top and bottom margin. At the 15px body size that is
+ * 15px, and 15 is not a step in the rhythm (4 6 7 8 10 12 14 18 20 26) — so every
+ * paragraph that only ever got a colour (`.muted`, `.error`) or no class at all was
+ * quietly off it, on Admin, Generate and Confirm alike.
+ *
+ * Fixed here rather than screen by screen, because it is not a screen's problem. The
+ * bare-element half of the selector is wrapped in `:where()` so it carries the
+ * specificity of `p` and nothing more: every class that sets its own margin — `.lede`,
+ * `.note p`, `.dash-*` — still wins, and a screen that wants a different step just
+ * says so.
+ */
+p.muted, p.error,
+:where(.screen, .card, .spec) p { margin: 0 0 12px; }
 
 /* --- forms ------------------------------------------------------------- */
-label { display: block; margin: 0 0 .9rem; font-size: .88rem; color: var(--muted); }
+label { display: block; margin: 0 0 14px; font-size: 13px; color: var(--d-muted); }
 input, textarea {
-  display: block; width: 100%; margin-top: .3rem;
-  padding: .7rem .6rem; font: inherit; color: var(--ink);
-  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  display: block; width: 100%; margin-top: 6px;
+  padding: 12px; font: inherit; color: var(--d-paper);
+  background: var(--d-panel); border: 1px solid var(--d-rule); border-radius: 10px;
 }
-input:focus, textarea:focus { outline: 2px solid var(--green); outline-offset: 1px; }
+input::placeholder, textarea::placeholder { color: var(--d-muted); }
+input:focus, textarea:focus { outline: 2px solid var(--d-orange); outline-offset: 1px; }
 
+/* Inline by default. `.big` is the full-width variant — the dashboard's CTA shape. */
 button.primary, button.secondary {
-  display: block; width: 100%; padding: .8rem 1rem; margin: .5rem 0 0;
-  font: inherit; font-weight: 600; border-radius: var(--radius); cursor: pointer;
-  border: 1px solid transparent;
+  display: inline-block; padding: 12px 20px; margin: 8px 0 0;
+  font: 600 15px/1.2 Archivo, system-ui, sans-serif; border-radius: 10px;
+  cursor: pointer; border: 1px solid transparent;
 }
-button.primary { background: var(--green); color: #fff; }
-button.secondary { background: var(--card); color: var(--green); border-color: var(--line); }
-button.big { padding: .95rem 1rem; font-size: 1.02rem; }
+/* Bordered in its own fill rather than in `transparent`: the box is the same size
+   either way, but a transparent border is a colour on the screen that is in no
+   palette, and it showed up on every screen that has a primary. */
+button.primary { background: var(--d-orange); color: var(--d-paper);
+                 border-color: var(--d-orange); }
+button.primary:active { filter: brightness(.92); }
+button.secondary { background: none; color: var(--d-paper); border-color: var(--d-rule-2); }
+button.secondary:active { background: var(--d-rule); }
+button.big { display: block; width: 100%; padding: 20px; font-size: 18px; }
 button:disabled { opacity: .45; cursor: not-allowed; }
+/*
+ * A side channel, and still a thumb target: 44px of height without 44px of ink. The
+ * padding stays on the rhythm and `min-height` does the rest, so the underline sits
+ * where it always did and the row around it grows instead of the type.
+ *
+ * A link inside a sentence is text, not a control, and a 44px inline-flex box in the
+ * middle of a paragraph opens a hole in it — so `p button.link` opts back out.
+ */
 button.link {
-  background: none; border: 0; padding: .2rem 0; color: var(--green);
-  font: inherit; font-size: .82rem; text-decoration: underline; cursor: pointer;
+  display: inline-flex; align-items: center; min-height: 44px;
+  background: none; border: 0; padding: 4px 0; color: var(--d-dim);
+  font: 500 13px/1.4 Archivo, sans-serif; text-decoration: underline; cursor: pointer;
 }
+p button.link { display: inline; min-height: 0; }
 
-.actions { margin-top: 1.2rem; }
+.actions { margin-top: 20px; display: flex; flex-direction: column; align-items: flex-start; }
 
 /* --- cards, notes ------------------------------------------------------ */
 .card {
-  background: var(--card); border: 1px solid var(--line);
-  border-radius: var(--radius); padding: .9rem; margin: 0 0 1rem;
+  background: var(--d-panel); border: 1px solid var(--d-rule);
+  border-radius: 10px; padding: 14px; margin: 0 0 18px;
 }
-.banner {
-  display: flex; align-items: center; justify-content: space-between; gap: .8rem;
-  background: #fff8e6; border: 1px solid #e8d9a8;
-  border-radius: var(--radius); padding: .8rem; margin-bottom: 1rem;
-}
-.banner button { width: auto; margin: 0; padding: .55rem .9rem; }
 
-.note { border-radius: var(--radius); padding: .8rem; margin: 0 0 1rem; font-size: .92rem; }
-.note strong { display: block; margin-bottom: .25rem; }
+/*
+ * Three states, one palette. Orange is the only saturated colour in the system, so
+ * the states escalate by how loud the left rule is rather than by hue: a hairline for
+ * "fine", a legible grey for "look at this", the accent (plus its tint) for "stop".
+ * A green "ok" would be a second accent, and there isn't one.
+ */
+.note {
+  border-radius: 10px; padding: 14px; margin: 0 0 18px; font-size: 13px;
+  background: var(--d-panel); border: 1px solid var(--d-rule);
+  border-left: 3px solid var(--d-rule-2); color: var(--d-ink);
+}
+.note strong { display: block; margin-bottom: 4px; color: var(--d-paper); }
 .note p { margin: 0; }
-.note.ok   { background: #eef7f0; border: 1px solid #bcd9c6; }
-.note.warn { background: #fff6e8; border: 1px solid #e8d2a6; }
-.note.stop { background: #fdeeee; border: 1px solid #e7bcbc; }
-.note button { width: auto; margin-top: .6rem; padding: .5rem .8rem; }
+.note.ok   { border-left-color: var(--d-rule-2); }
+.note.warn { border-left-color: var(--d-muted); }
+.note.stop { background: rgba(228, 113, 44, .14); border-color: rgba(228, 113, 44, .5);
+             border-left-color: var(--d-orange); }
+/* 12/14 rather than 10/14: at 10 the confirmation's two buttons — one of them the
+   destructive one — computed 40px tall, under the thumb minimum. 12 puts them at 44
+   and is a step in the rhythm. */
+.note button { width: auto; margin-top: 10px; padding: 12px 14px; }
 
 /* --- metrics ----------------------------------------------------------- */
-.metrics { display: grid; gap: .7rem; margin-bottom: 1.4rem; }
+/* The dashboard's stat row, in card form: warm-white numeral at 24/700 with the
+   negative tracking big Archivo numerals get, over the mono uppercase label. */
+.metrics { display: grid; gap: 8px; margin-bottom: 20px; }
 @media (min-width: 560px) { .metrics { grid-template-columns: repeat(3, 1fr); } }
 .metric {
-  background: var(--card); border: 1px solid var(--line);
-  border-radius: var(--radius); padding: .9rem;
+  background: var(--d-panel); border: 1px solid var(--d-rule);
+  border-radius: 10px; padding: 14px;
 }
-.metric-value { font-size: 1.9rem; font-weight: 700; line-height: 1.1; color: var(--green); }
-.metric-value .unit { font-size: 1.1rem; margin-left: .1rem; }
-.metric-label { font-size: .86rem; margin-top: .15rem; }
-.metric-extra { font-size: .78rem; color: var(--muted); margin-top: .25rem; }
-.definition { font-size: .8rem; color: var(--muted); margin: .5rem 0 0; }
+.metric-value {
+  font: 700 24px/1.1 Archivo, sans-serif; letter-spacing: -.02em;
+  color: var(--d-paper); font-variant-numeric: tabular-nums;
+}
+.metric-label {
+  margin-top: 8px;
+  font: 500 10px/1.4 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: .12em; text-transform: uppercase; color: var(--d-muted);
+}
+.metric-extra { font: 400 12px/1.45 Archivo, sans-serif; color: var(--d-dim); margin-top: 6px; }
+.definition { font: 400 12px/1.5 Archivo, sans-serif; color: var(--d-dim); margin: 8px 0 0; }
 
-.facts { display: grid; grid-template-columns: repeat(2, 1fr); gap: .6rem; margin: .8rem 0 0; }
+.facts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 12px 0 0; }
 @media (min-width: 480px) { .facts { grid-template-columns: repeat(4, 1fr); } }
 .facts div { min-width: 0; }
-.facts dt { font-size: .74rem; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
-.facts dd { margin: .1rem 0 0; font-weight: 650; }
+.facts dt {
+  font: 500 10px/1.4 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: .12em; text-transform: uppercase; color: var(--d-muted);
+}
+.facts dd {
+  margin: 4px 0 0; font: 600 13px/1.3 Archivo, sans-serif;
+  color: var(--d-paper); font-variant-numeric: tabular-nums;
+}
 
 /* --- size slider ------------------------------------------------------- */
-.sizes { margin: 0 0 1rem; }
-.sizes input[type="range"] { width: 100%; accent-color: var(--green); }
-.ticks { display: grid; grid-template-columns: repeat(5, 1fr); gap: .3rem; margin-top: .4rem; }
-.tick {
-  display: flex; flex-direction: column; align-items: center; gap: .1rem;
-  padding: .45rem .2rem; font: inherit; cursor: pointer;
-  background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+.sizes { margin: 0 0 18px; }
+.sizes input[type="range"] { width: 100%; height: 44px; margin: 0;
+                             accent-color: var(--d-orange); }
+/* SizeSlider renders `.sizes.empty` when no size fits the time on the dial. It had
+   markup and no rule, so the copy sat naked on the ground; it is a recessed card
+   saying "nothing to choose", not a control. */
+.sizes.empty {
+  padding: 14px; background: var(--d-panel); border: 1px solid var(--d-rule);
+  border-radius: 10px; font: 400 13px/1.5 Archivo, sans-serif; color: var(--d-dim);
 }
-.tick .band { font-size: .76rem; font-weight: 600; }
-.tick .mi { font-size: .7rem; color: var(--muted); }
-.tick.on { border-color: var(--green); background: #eef4f0; }
+.ticks { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 8px; }
+.tick {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 4px; min-height: 44px;
+  padding: 8px 4px; font: inherit; cursor: pointer; color: var(--d-ink);
+  background: var(--d-panel); border: 1px solid var(--d-rule); border-radius: 8px;
+}
+.tick .band { font: 600 13px/1.3 Archivo, sans-serif; color: var(--d-paper); }
+.tick .mi {
+  font: 500 10px/1 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: .12em; text-transform: uppercase; color: var(--d-muted);
+  font-variant-numeric: tabular-nums;
+}
+/* Selected is the accent and its tint — the same pair the resume banner and the
+   stop note use. There is no second colour to reach for. */
+.tick.on { border-color: var(--d-orange); background: rgba(228, 113, 44, .14); }
 .tick.off { opacity: .4; cursor: not-allowed; }
 
-/* --- map --------------------------------------------------------------- */
-.map {
-  display: block; width: 100%; background: #f2f1ec;
-  border: 1px solid var(--line); border-radius: var(--radius);
-  touch-action: manipulation;
-}
-.map path { fill: none; stroke-linecap: round; stroke-linejoin: round;
-            pointer-events: none; }
-.ln-todo   { stroke: var(--todo);  stroke-width: 1.4px; }
-.ln-done   { stroke: var(--done);  stroke-width: 1.6px; }
-.ln-held   { stroke: var(--held);  stroke-width: 1.8px; }
-.ln-picked { stroke: var(--gold);  stroke-width: 3.4px; }
-.ln-dropped { stroke: var(--todo); stroke-width: 2.6px; stroke-dasharray: 4 4; }
-.ln-boundary { stroke: #b9b5a8; stroke-width: 1.6px; stroke-dasharray: 6 5; }
-.ln-route  { stroke: var(--green); stroke-width: 3.6px; }
-.marker circle { fill: var(--gold); stroke: #fff; stroke-width: 3px; }
-.map[data-pickable="true"] { cursor: crosshair; }
+/* --- legend ------------------------------------------------------------ */
+/* The hand-rolled SVG renderer that used to live here (.map, .ln-*, .marker) went
+   with the move to MapView; nothing renders those classes any more. */
+.legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 10px 0; font-size: 12px;
+          color: var(--d-dim); }
+.legend i { display: inline-block; width: 18px; height: 3px; margin-right: 6px;
+            border-radius: 2px; vertical-align: middle; }
+/* A legend that does not match the map is worse than none, and this one had already
+   drifted twice — so each swatch names where its value comes from.
 
-/* Invisible tap targets. 14px is the smallest stroke that reliably beats a
-   fingertip's landing error on a 1.4px street line. */
-.map path.hit {
-  stroke: transparent; stroke-width: 14px; pointer-events: stroke; cursor: pointer;
-}
+   `picked`/`dropped` are the two swatches Confirm's editing legend renders. They were
+   #b5801f gold and #c8c5bc grey, matching MapView's `selected` and `removed`. They
+   were right until this pass: Confirm's picking map now runs on `context="editing"`,
+   so it is drawn by prayerLayers, and prayerLayers paints a selected street
+   INK.subject and a dropped one INK.remaining (src/map/style.ts). The legend was
+   describing the map it used to have. These are the tokens it has now.
 
-.legend { display: flex; flex-wrap: wrap; gap: .9rem; margin: .6rem 0; font-size: .8rem; }
-.legend i { display: inline-block; width: 18px; height: 3px; margin-right: .35rem; vertical-align: middle; }
-/* These mirror DARK_COLORS in MapView. The pre-system screens draw on the regional
-   basemap now, which is near-black, so the map switched to the dark palette and the
-   legend has to follow it — a legend that does not match the map is worse than none. */
-.legend .done { background: #5E9B7E; }
-.legend .todo { background: #6E7676; }
-.legend .held { background: #E4712C; }
-.legend .picked { background: var(--gold); }
-.legend .dropped { background: var(--todo); }
-.legend .boundary { background: #b9b5a8; }
+   `.done` #5E9B7E, `.held` #E4712C, `.boundary` #242B2D and `.todo` #6E7676 sat here
+   too, left over from the context-less map path and from the three-swatch version of
+   Confirm's legend. A repo-wide search finds no element wearing any of the four.
+   #5E9B7E in particular is the dead green, parked in a stylesheet one className away
+   from being on a screen. Deleted rather than kept "in case". */
+.legend .picked { background: #FFFFFF; }        /* INK.subject */
+.legend .dropped { background: #4F5458; }       /* INK.remaining */
 
 /* --- slippy map (MapView) ---------------------------------------------- */
+/* The well the map sits in before a tile paints. It was cream, which meant every
+   screen flashed a light rectangle on load and framed the near-black basemap in a
+   colour the basemap does not contain. It is the panel, hairlined like every other
+   surface. */
 .mapwrap {
   position: relative; width: 100%;
-  border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden;
-  background: #f2f1ec;
+  border: 1px solid var(--d-rule); border-radius: 10px; overflow: hidden;
+  background: var(--d-panel);
 }
 .maplibre { position: absolute; inset: 0; }
 /* One-finger pan must reach the map, not scroll the page under it. */
@@ -224,72 +325,106 @@ button.link {
   opacity: .14;
 }
 .map-recenter {
-  position: absolute; left: .6rem; bottom: .6rem; z-index: 2;
-  padding: .5rem .8rem; font: inherit; font-size: .82rem; font-weight: 600;
-  background: rgba(255,255,255,.94); color: var(--green);
-  border: 1px solid var(--line); border-radius: 999px; cursor: pointer;
-  box-shadow: 0 1px 4px rgba(0,0,0,.12);
+  position: absolute; left: 14px; bottom: 14px; z-index: 2;
+  /* A control on a map is used outdoors with a thumb. The overlay pills that only
+     open and close a panel stay at 32; anything that moves the map is 44. */
+  display: inline-flex; align-items: center; min-height: 44px;
+  padding: 8px 14px; font: 600 12px/1 Archivo, sans-serif;
+  background: rgba(20, 23, 26, .86); color: var(--d-dim);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  border: 1px solid var(--d-rule); border-radius: 999px; cursor: pointer;
 }
 .map-degraded {
-  position: absolute; top: .6rem; left: .6rem; right: 3.4rem; z-index: 2;
-  padding: .4rem .6rem; font-size: .76rem;
-  background: rgba(255,248,230,.95); border: 1px solid #e8d9a8; border-radius: 6px;
+  position: absolute; top: 14px; left: 14px; right: 3.4rem; z-index: 2;
+  padding: 6px 10px; font-size: 12px;
+  background: rgba(20, 23, 26, .86); color: var(--d-dim);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  border: 1px solid var(--d-rule); border-radius: 8px;
 }
-/* MapLibre's own controls, sized for a thumb rather than a mouse. */
-.maplibregl-ctrl-group button { width: 38px; height: 38px; }
+/* MapLibre's own controls, sized for a thumb rather than a mouse. 38 was still under
+   the 44px minimum every other control in the app is now held to. */
+.maplibregl-ctrl-group button { width: 44px; height: 44px; }
 
 /* --- time slider (Priority 4) ------------------------------------------ */
-.timebox { display: grid; gap: .35rem; }
-.timelabel { margin: 0; font-size: .95rem; color: var(--ink); font-weight: 600; }
+.timebox { display: grid; gap: 6px; }
+/* The question is a label, not a heading — the answer under it is the loud thing. */
+.timelabel {
+  margin: 0; font: 500 11px/1 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: .14em; text-transform: uppercase; color: var(--d-muted);
+}
 .timevalue {
-  font-size: 1.7rem; font-weight: 700; color: var(--green); line-height: 1.1;
+  font: 700 32px/1.1 Archivo, sans-serif; letter-spacing: -.02em;
+  color: var(--d-paper); font-variant-numeric: tabular-nums;
 }
 /* 44px of vertical room and a large thumb: this is the control the whole screen
    turns on, and it is used outdoors, one-handed. */
-.timeslider { width: 100%; height: 44px; accent-color: var(--green); }
+/* margin 0 because `input[type=range]` carries 2px of UA margin on all four sides,
+   and 2 is not a step in the rhythm. */
+.timeslider { width: 100%; height: 44px; margin: 0; accent-color: var(--d-orange); }
 .timeslider::-webkit-slider-thumb { width: 30px; height: 30px; }
 .timeslider::-moz-range-thumb { width: 30px; height: 30px; }
-.timeends { display: flex; justify-content: space-between; font-size: .76rem; color: var(--muted); }
+.timeends {
+  display: flex; justify-content: space-between;
+  font: 500 10px/1 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: .12em; text-transform: uppercase; color: var(--d-muted);
+  font-variant-numeric: tabular-nums;
+}
 
 /* --- mission card ------------------------------------------------------ */
-.mission h2 { margin: 0 0 .3rem; font-size: 1.25rem; line-height: 1.25; color: var(--green); }
-.mission-line { margin: .2rem 0 .7rem; font-size: .95rem; }
+/* The dashboard's mission voice, one level down: 19/600 warm white for the claim,
+   dim body for the sentence that qualifies it. */
+/* The walk's title is the page's h1 (see Mission.tsx). It keeps the type it always
+   had — the level changed, not the design — so this selector covers both. */
+.mission h1, .mission h2 { margin: 0 0 6px; font: 600 19px/1.35 Archivo, sans-serif;
+  color: var(--d-paper); }
+.mission-line { margin: 6px 0 12px; font: 400 14px/1.4 Archivo, sans-serif; color: var(--d-dim); }
 /* Dimmed while a newer recommendation is loading, so the card never silently
    claims to be the answer to a question that has already changed. */
 .mission.stale { opacity: .55; transition: opacity .15s; }
 
 .startbox {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-  gap: .6rem; margin-top: .8rem;
+  gap: 10px; margin-top: 12px;
 }
-.startlabel { display: block; font-size: .74rem; color: var(--muted);
-              text-transform: uppercase; letter-spacing: .03em; }
-.dirlinks { display: flex; gap: .4rem; }
+.startlabel {
+  display: block; font: 500 10px/1 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: .12em; text-transform: uppercase; color: var(--d-muted);
+}
+.dirlinks { display: flex; gap: 6px; }
+/* Handing off to Apple or Google is a secondary action, so it takes the secondary
+   shape the dashboard already defines: outline on --d-rule-2, no fill. */
 .dirlinks a {
-  display: inline-block; width: auto; margin: 0; padding: .55rem .8rem;
-  font-size: .85rem; font-weight: 600; text-decoration: none;
-  background: var(--card); color: var(--green);
-  border: 1px solid var(--line); border-radius: var(--radius);
+  display: inline-flex; align-items: center; min-height: 44px;
+  width: auto; margin: 0; padding: 8px 12px;
+  font: 500 12px/1 Archivo, sans-serif; text-decoration: none;
+  background: none; color: var(--d-paper);
+  border: 1px solid var(--d-rule-2); border-radius: 8px;
 }
 
-.alts { margin: 0 0 1rem; font-size: .9rem; }
-.alts ul { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .4rem; }
+.alts { margin: 0 0 18px; font-size: 13px; }
+/* A disclosure row is a control. `padding` rather than a flex box so the marker
+   triangle survives — `display: flex` on a summary throws it away. */
+.screen details > summary { padding: 12px 0; cursor: pointer; }
+.alts ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
 .altrow {
-  display: flex; flex-direction: column; align-items: flex-start; gap: .15rem;
-  width: 100%; padding: .7rem; text-align: left; font: inherit; cursor: pointer;
-  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  width: 100%; padding: 12px; text-align: left; font: inherit; cursor: pointer;
+  color: var(--d-ink);
+  background: var(--d-panel); border: 1px solid var(--d-rule); border-radius: 10px;
 }
-.altrow .muted { font-size: .8rem; }
+.altrow .muted { font-size: 12px; }
 
-.secondary-entry { margin-top: 1.6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
-.identity { margin-top: 1.2rem; border-color: var(--green); }
-.identity h2 { margin-top: 0; }
+.secondary-entry { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--d-rule); }
+/* A card that wants slightly more presence than the rest gets the stronger hairline.
+   It does not get a colour — a bordered-in-accent box would read as an error. */
+.identity { margin-top: 20px; border-color: var(--d-rule-2); }
+.identity h2 { margin-top: 0; color: var(--d-paper); }
 
 /* --- build badge (temporary, for verifying previews) -------------------- */
 .buildbadge {
-  position: fixed; right: .5rem; z-index: 40;
-  bottom: max(.5rem, env(safe-area-inset-bottom));
-  font-size: .72rem; max-width: min(20rem, calc(100vw - 1rem));
+  position: fixed; right: 8px; z-index: 40;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  font-size: 11px; max-width: min(320px, calc(100vw - 16px));
   /* The wrapper spans a corner of the screen but is not itself a target. Without
      this it swallows taps aimed at whatever button happens to sit underneath —
      a diagnostic that breaks the thing it is diagnosing. */
@@ -297,93 +432,138 @@ button.link {
 }
 .buildbadge > button, .bb-detail { pointer-events: auto; }
 .buildbadge > button {
-  background: rgba(31,61,43,.92); color: #fff; border: 0;
-  padding: .3rem .55rem; border-radius: 999px; font: inherit; cursor: pointer;
-  box-shadow: 0 1px 4px rgba(0,0,0,.2);
+  background: rgba(20, 23, 26, .86); color: var(--d-dim);
+  border: 1px solid var(--d-rule);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  padding: 4px 8px; border-radius: 999px; cursor: pointer;
+  font: 500 10px/1.4 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .06em;
 }
-.buildbadge.warn > button { background: var(--red); }
+.buildbadge.warn > button { color: var(--d-orange); border-color: rgba(228, 113, 44, .5); }
 .bb-flag { font-weight: 700; }
+/* The pill above it is already glass on the dark ground; the panel it opens was a
+   white card, which made the diagnostic the brightest object on any screen. */
 .bb-detail {
-  margin-top: .35rem; padding: .6rem;
-  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
-  box-shadow: 0 2px 10px rgba(0,0,0,.14);
+  margin-top: 6px; padding: 10px; color: var(--d-ink);
+  background: var(--d-panel); border: 1px solid var(--d-rule); border-radius: 10px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .14);
 }
-.bb-detail dl { margin: 0 0 .5rem; display: grid; gap: .15rem; }
-.bb-detail dl div { display: flex; justify-content: space-between; gap: .6rem; }
-.bb-detail dt { color: var(--muted); }
-.bb-detail dd { margin: 0; font-weight: 600; word-break: break-all; text-align: right; }
-.bb-msg { margin: 0 0 .5rem; color: var(--red); }
-.bb-detail button { margin: 0; padding: .5rem .6rem; font-size: .78rem; }
+.bb-detail dl { margin: 0 0 8px; display: grid; gap: 4px; }
+.bb-detail dl div { display: flex; justify-content: space-between; gap: 10px; }
+.bb-detail dt { color: var(--d-muted); }
+.bb-detail dd { margin: 0; font-weight: 600; word-break: break-all; text-align: right;
+                color: var(--d-paper); }
+.bb-msg { margin: 0 0 8px; color: var(--d-orange); }
+.bb-detail button { margin: 0; padding: 8px 10px; font-size: 12px; }
 
 /* --- directions -------------------------------------------------------- */
-.directions { list-style: none; margin: 1rem 0; padding: 0; }
+.directions { list-style: none; margin: 18px 0; padding: 0; }
 .directions li {
-  display: flex; align-items: baseline; gap: .6rem;
-  padding: .6rem .2rem; border-bottom: 1px solid var(--line);
+  display: flex; align-items: baseline; gap: 10px;
+  padding: 10px 4px; border-bottom: 1px solid var(--d-rule);
 }
-.directions .d-name { flex: 1; }
-.directions .d-miles { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .88rem; }
+.directions .d-name { flex: 1; color: var(--d-ink); }
+.directions .d-miles { font: 400 13px/1.4 Archivo, sans-serif; color: var(--d-muted);
+                       font-variant-numeric: tabular-nums; }
+/* A tag is a label on a row, not a status: it takes the mono label treatment on the
+   hairline, so it reads as quiet metadata rather than competing with the street. */
 .directions .d-tag {
-  font-size: .7rem; background: #eef4f0; color: var(--green);
-  padding: .1rem .4rem; border-radius: 999px;
+  font: 500 10px/1 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: .12em; text-transform: uppercase;
+  background: var(--d-rule); color: var(--d-dim);
+  padding: 4px 8px; border-radius: 999px;
 }
-.directions li.crossing .d-name { color: var(--gold); font-style: italic; }
+/* "You have to cross here" is the one warning on this screen, and warnings are
+   orange. The gold it used to be was the system's second accent; there is one. */
+.directions li.crossing .d-name { color: var(--d-orange); font-weight: 500; }
 
 /* --- confirmation choices ---------------------------------------------- */
-.choices { display: grid; gap: .55rem; margin-bottom: 1.2rem; }
+.choices { display: grid; gap: 6px; margin-bottom: 20px; }
 .choice {
-  display: flex; flex-direction: column; align-items: flex-start; gap: .15rem;
-  width: 100%; padding: .85rem; text-align: left; font: inherit; cursor: pointer;
-  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  width: 100%; padding: 14px; text-align: left; font: inherit; cursor: pointer;
+  color: var(--d-ink);
+  background: var(--d-panel); border: 1px solid var(--d-rule); border-radius: 10px;
 }
-.choice span { font-size: .82rem; color: var(--muted); }
-.choice.on { border-color: var(--green); background: #eef4f0; }
+.choice span { font: 400 12px/1.45 Archivo, sans-serif; color: var(--d-dim); }
+.choice.on { border-color: var(--d-orange); background: rgba(228, 113, 44, .14);
+             color: var(--d-paper); }
 
 /* --- feedback ---------------------------------------------------------- */
 .feedback h2 { margin-top: 0; }
 .feedback .field {
-  display: flex; align-items: center; justify-content: space-between; gap: .6rem;
-  padding: .5rem 0; border-bottom: 1px solid var(--line);
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 0; border-bottom: 1px solid var(--d-rule);
 }
-.feedback .q { font-size: .88rem; }
-.stars { display: flex; gap: .1rem; }
+.feedback .q { font: 400 13px/1.4 Archivo, sans-serif; color: var(--d-ink); }
+.stars { display: flex; gap: 4px; }
+/* An unfilled star is the hairline made visible — the same rgba the stronger rules
+   are drawn in — so the row reads as five empty slots rather than five grey objects.
+   Filled is the accent, which is the only colour a rating is allowed to be. */
+/* `font: inherit` first, then the size. A <button> inherits no font-family from its
+   parent, so setting only `font-size` here left the glyphs on the UA's Arial — a third
+   typeface, on every screen that shows this form. The same fix `.tick`, `.altrow` and
+   `.choice` already carry. 44px of thumb comes from the padding, not from the glyph. */
 .star {
-  background: none; border: 0; font-size: 1.6rem; line-height: 1; cursor: pointer;
-  color: var(--todo); padding: 0 .1rem;
+  background: none; border: 0; font: inherit; font-size: 24px; line-height: 1;
+  cursor: pointer; color: var(--d-rule-2); padding: 10px 8px; min-width: 44px;
 }
-.star.on { color: var(--gold); }
-.yesno { display: flex; gap: .3rem; }
+.star.on { color: var(--d-orange); }
+.yesno { display: flex; gap: 4px; }
 .yesno button {
-  padding: .35rem .8rem; font: inherit; font-size: .85rem; cursor: pointer;
-  background: var(--card); border: 1px solid var(--line); border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px;
+  padding: 8px 14px; font: 500 12px/1 Archivo, sans-serif; cursor: pointer;
+  background: none; color: var(--d-paper);
+  border: 1px solid var(--d-rule-2); border-radius: 999px;
 }
-.yesno button.on { background: var(--green); color: #fff; border-color: var(--green); }
-.check { display: flex; align-items: flex-start; gap: .5rem; margin: 0; color: var(--ink); }
-.check input { width: auto; margin: .15rem 0 0; }
+.yesno button.on { background: var(--d-orange); color: var(--d-paper);
+                   border-color: var(--d-orange); }
+.check { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: var(--d-ink); }
+.check input { width: auto; margin: 4px 0 0; accent-color: var(--d-orange); }
 
 /* --- admin ------------------------------------------------------------- */
-.tabs { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: 1rem; }
+/* Tabs are the dashboard's Explore pill, repeated: 999, glass, mono control label.
+   The selected one is the accent, because selection is the one thing on this screen
+   worth a colour. Taller than the Explore pill's 32 on purpose — that one floats over
+   a map and only opens a panel; these are eleven adjacent targets in a wrapping row,
+   and they get the full 44. */
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 18px; }
 .tabs button {
-  padding: .4rem .7rem; font: inherit; font-size: .82rem; cursor: pointer;
-  background: var(--card); border: 1px solid var(--line); border-radius: 999px;
+  display: inline-flex; align-items: center;
+  height: 44px; padding: 0 12px; cursor: pointer;
+  font: 500 10px/1 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: .12em; text-transform: uppercase;
+  background: rgba(20, 23, 26, .55); color: var(--d-dim);
+  border: 1px solid var(--d-rule); border-radius: 999px;
 }
-.tabs button.on { background: var(--green); color: #fff; border-color: var(--green); }
-.json {
-  background: #f4f3ee; border: 1px solid var(--line); border-radius: 8px;
-  padding: .7rem; font-size: .76rem; overflow-x: auto; max-height: 60vh;
-}
-.grid { width: 100%; border-collapse: collapse; font-size: .8rem; display: block; overflow-x: auto; }
-.grid th, .grid td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid var(--line); }
-.grid tr.flagged { background: #fdeeee; }
-.grid code { font-size: .74rem; color: var(--muted); }
+/* The tint, not a solid fill: `.choice.on`, `.tick.on` and `.dash-resume` all say
+   "this one is selected" with rgba(228,113,44,.14) on the accent, and a solid orange
+   tab said it in a way nothing else in the product does. */
+.tabs button.on { background: rgba(228, 113, 44, .14); color: var(--d-orange);
+                  border-color: var(--d-orange); }
 
-.bars { display: grid; gap: .25rem; margin: .4rem 0 1rem; }
-.bar { display: grid; grid-template-columns: minmax(6rem, 12rem) 1fr 3rem; gap: .5rem;
-       align-items: center; font-size: .82rem; }
-.bar-k { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bar-t { background: #eeece5; border-radius: 3px; height: 10px; }
-.bar-t i { display: block; height: 10px; background: var(--green); border-radius: 3px; }
-.bar-v { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.grid { width: 100%; border-collapse: collapse; font-size: 12px; color: var(--d-ink);
+        display: block; overflow-x: auto; }
+.grid th, .grid td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--d-rule); }
+.grid th {
+  font: 500 10px/1 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: .12em; text-transform: uppercase; color: var(--d-muted);
+  white-space: nowrap;
+}
+.grid td { font-variant-numeric: tabular-nums; }
+/* A flagged row is the stop note as a table row: the accent tint, nothing louder. */
+.grid tr.flagged { background: rgba(228, 113, 44, .14); }
+.grid code { font: 500 10px/1.4 'IBM Plex Mono', ui-monospace, monospace;
+             color: var(--d-muted); }
+
+.bars { display: grid; gap: 6px; margin: 8px 0 18px; }
+.bar { display: grid; grid-template-columns: minmax(6rem, 12rem) 1fr 3rem; gap: 8px;
+       align-items: center; font-size: 12px; }
+.bar-k { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--d-ink); }
+/* The dashboard's progress bar, undashed and shorter: warm-white fill in an empty
+   channel cut from the hairline. Radius 2 is the bar radius. */
+.bar-t { background: var(--d-rule); border-radius: 2px; height: 10px; }
+.bar-t i { display: block; height: 10px; background: var(--d-paper); border-radius: 2px; }
+.bar-v { text-align: right; font-variant-numeric: tabular-nums; color: var(--d-muted); }
 
 /* ===========================================================================
    Mission control — design "01 — Mission control".
@@ -391,18 +571,6 @@ button.link {
    The approved direction is dark throughout; the other screens follow later.
    =========================================================================== */
 .dash {
-  --d-bg: #14171A;
-  --d-panel: #1B1F22;
-  --d-paper: #F7F5F1;
-  --d-ink: #E7E4DE;
-  --d-muted: #8B9392;
-  --d-dim: #9AA0A0;
-  --d-faint: #7E8686;
-  --d-green: #5E9B7E;
-  --d-orange: #E4712C;
-  --d-rule: rgba(247, 245, 241, .12);
-  --d-rule-2: rgba(247, 245, 241, .18);
-
   position: fixed; inset: 0;
   display: flex; flex-direction: column;
   background: var(--d-bg); color: var(--d-ink);
@@ -496,11 +664,21 @@ button.link {
 .dash-legend span { display: flex; align-items: center; gap: 10px;
                     font: 500 11px/1 Archivo, sans-serif; color: var(--d-dim); }
 .dash-legend i { width: 26px; flex: none; }
-/* The swatches are the map's own weights, at the map's own colours. Covered is
-   heavier and warm white; still-to-walk is a thin solid grey, not a dash — see
-   TEXTURE in src/map/tokens.ts for why the dashes went. */
-.dash-legend .lg-done { height: 4px; border-radius: 2px; background: #F2EFE9; }
-.dash-legend .lg-todo { height: 2px; border-radius: 1px; background: #4A5457; }
+/* The swatches are the map's own weights, at the map's own colours — and until now
+   they were neither. They read #F2EFE9 and #4A5457, which are close enough to the
+   real values to look right and wrong enough to be wrong: the `town` context sets
+   `subject: 'covered'` (src/map/style.ts), so covered is painted INK.subject #FFFFFF
+   and everything left is INK.remaining #4F5458. A legend two shades off the map it
+   sits on is the same defect as a legend naming the wrong colour entirely, just
+   harder to catch. Covered is heavier and pure white; still-to-walk is a thin solid
+   grey, not a dash — see TEXTURE in src/map/tokens.ts for why the dashes went.
+
+   Both swatches are now the same weight, because the map's are: covered ground is
+   drawn at the same width as everything still to walk and separated from it by
+   luminance alone. A 4px swatch over a 2px one would be describing the map this
+   legend used to sit on. */
+.dash-legend .lg-done { height: 2px; border-radius: 1px; background: #FFFFFF; }
+.dash-legend .lg-todo { height: 2px; border-radius: 1px; background: #4F5458; }
 
 .dash-explore, .dash-collapse {
   position: absolute; right: 14px; bottom: 32px; z-index: 3;
@@ -580,14 +758,6 @@ button.link {
 .dash-expand .mapwrap { border: 0; border-radius: 0; height: 100% !important; }
 .dash-legend.expanded { bottom: calc(58px + env(safe-area-inset-bottom)); }
 .dash-collapse { bottom: calc(14px + env(safe-area-inset-bottom)); }
-.dash-excludes {
-  position: absolute; left: 14px; bottom: calc(14px + env(safe-area-inset-bottom));
-  z-index: 3; max-width: 60%;
-  font: 400 11px/1.4 Archivo, sans-serif; color: var(--d-dim);
-  background: rgba(20, 23, 26, .86); border: 1px solid var(--d-rule);
-  border-radius: 8px; padding: .4rem .6rem;
-}
-.dash-excludes ul { margin: .4rem 0 0; padding-left: 1rem; }
 
 /* MapLibre's own chrome, restyled for the dark panel. */
 .mapwrap.dark { background: #1B1F22; }
@@ -638,43 +808,62 @@ button.link {
   .dash-shared { margin-top: 8px; font-size: 12px; }
 }
 
-/* --- map-system specimen sheet (#/map-system) --------------------------- */
+/* --- map-system specimen sheet (#/map-system) ---------------------------
+ *
+ * This page is the reference sheet for the cartography, which makes it the one page
+ * in the app that cannot be allowed to be wrong out loud — and it was, twice over.
+ *
+ * It had its own palette (#0E1113 ground, #C6C3BC body, #6E7676 values), its own type
+ * scale (a 26px h1 where every other h1 is 24), its own radius (3), its own tracking
+ * (.08em) and its own spacing (32, 34, 64). It is now written in the --d-* tokens on
+ * the contract's scales like everything else. Being a reference sheet is not an
+ * exemption from the system it references.
+ *
+ * And the six swatches were painted from hexes typed into this file, beside hexes
+ * printed from `src/map/tokens.ts` — so all six disagreed with their own caption, one
+ * of them in the dead green. The `.sw-*` colour rules are gone: MapSystem.tsx paints
+ * each swatch inline from the same token it prints, which is the only arrangement in
+ * which the two cannot drift apart. What is left here is geometry.
+ */
 .spec {
-  min-height: 100dvh; background: #0E1113; color: #E7E4DE;
-  font-family: Archivo, system-ui, sans-serif; padding: 24px 20px 64px;
+  min-height: 100dvh; background: var(--d-bg); color: var(--d-ink);
+  font-family: Archivo, system-ui, sans-serif;
+  padding: 20px 24px 26px;
+  padding-bottom: calc(26px + env(safe-area-inset-bottom));
 }
-.spec header h1 { font: 700 26px/1.1 Archivo, sans-serif; margin: 0 0 8px; color: #F7F5F1; }
-.spec header p, .spec-note { font: 400 13px/1.55 Archivo, sans-serif; color: #9AA0A0;
+/* No `h1` rule: the page takes the app's, which is 24/700 on --d-paper. */
+.spec header p, .spec-note { font: 400 13px/1.55 Archivo, sans-serif; color: var(--d-dim);
                              max-width: 62ch; margin: 0 0 8px; }
-.spec code { font: 500 11px/1 'IBM Plex Mono', ui-monospace, monospace; color: #8B9392; }
+.spec code { font: 500 11px/1 'IBM Plex Mono', ui-monospace, monospace;
+             color: var(--d-muted); }
 .spec h2 { font: 500 11px/1 'IBM Plex Mono', ui-monospace, monospace;
-           letter-spacing: .14em; text-transform: uppercase; color: #8B9392;
-           margin: 32px 0 8px; }
+           letter-spacing: .14em; text-transform: uppercase; color: var(--d-muted);
+           margin: 26px 0 8px; }
 .spec-swatches ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid;
                     gap: 8px; }
 .spec-swatches li { display: flex; align-items: center; gap: 12px;
                     font: 500 13px/1 Archivo, sans-serif; }
-.spec-swatches b { min-width: 88px; font-weight: 600; color: #F7F5F1; }
-.sw { width: 34px; height: 6px; border-radius: 3px; flex: none; }
-.sw-covered  { background: #5E9B7E; }
-.sw-assigned { background: #E4712C; }
-.sw-held     { background: repeating-linear-gradient(90deg,#8A7A52 0 2px,transparent 2px 5px); }
-.sw-remaining{ background: repeating-linear-gradient(90deg,#6E7676 0 5px,transparent 5px 10px); }
-.sw-park     { background: #151B1C; border: 1px solid #2A3133; }
-.sw-land     { background: #101416; border: 1px solid #2A3133; }
-.spec-ramp li i { display: block; width: 34px; background: #6E7676; border-radius: 2px; }
-.spec-ctx { margin-top: 34px; }
+.spec-swatches b { min-width: 88px; font-weight: 600; color: var(--d-paper); }
+/* Scoped: unscoped, this leaked onto Confirm's legend and overrode `.legend i`.
+   Geometry only — the colour arrives inline, from the token. Radius 2 is the bar
+   radius; 3 was not a radius this system has. */
+.spec .sw { width: 34px; height: 6px; border-radius: 2px; flex: none; }
+.sw-park, .sw-land { border: 1px solid var(--d-rule); }
+.spec-ramp li i { display: block; width: 34px; background: var(--d-faint);
+                  border-radius: 2px; }
+.spec-ctx { margin-top: 26px; }
 .spec-head { display: flex; align-items: baseline; gap: 12px; }
-.spec-head h2 { margin: 0; color: #F7F5F1; }
-.spec-screen { font: 400 12px/1 Archivo, sans-serif; color: #6E7676; }
-.spec-asks { font: 400 14px/1.4 Archivo, sans-serif; color: #C6C3BC; margin: 6px 0 10px; }
-.spec-map { border: 1px solid rgba(247,245,241,.10); border-radius: 10px;
-            overflow: hidden; }
+.spec-head h2 { margin: 0; color: var(--d-paper); }
+.spec-screen { font: 400 12px/1 Archivo, sans-serif; color: var(--d-muted); }
+.spec-asks { font: 400 14px/1.4 Archivo, sans-serif; color: var(--d-ink);
+             margin: 6px 0 10px; }
+.spec-map { border: 1px solid var(--d-rule); border-radius: 10px; overflow: hidden; }
 .spec-map .mapwrap { border: 0; border-radius: 0; }
 .spec-props { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 14px;
               margin: 10px 0 0; }
 .spec-props div { display: flex; justify-content: space-between; gap: 8px;
-                  border-bottom: 1px solid rgba(247,245,241,.08); padding-bottom: 4px; }
+                  border-bottom: 1px solid var(--d-rule); padding-bottom: 4px; }
 .spec-props dt { font: 500 10px/1.4 'IBM Plex Mono', ui-monospace, monospace;
-                 letter-spacing: .08em; text-transform: uppercase; color: #6E7676; }
-.spec-props dd { margin: 0; font: 600 12px/1.4 Archivo, sans-serif; color: #C6C3BC; }
+                 letter-spacing: .12em; text-transform: uppercase; color: var(--d-muted); }
+.spec-props dd { margin: 0; font: 600 12px/1.4 Archivo, sans-serif; color: var(--d-ink);
+                 font-variant-numeric: tabular-nums; }

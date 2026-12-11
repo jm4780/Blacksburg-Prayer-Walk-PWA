@@ -27,7 +27,7 @@
  * direction is dark throughout and the other screens follow later.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { api, ApiError } from '../api'
+import { api, ApiError, isOffline } from '../api'
 import MapView, { type SegmentFeature } from '../components/MapView'
 import { boundsOf, frameAsRing, progressFrame } from './progressFrame'
 import type { Metrics, ParticipantOut, ProgressMap, Walk } from '../types'
@@ -39,23 +39,50 @@ export default function Dashboard({ nav, me, walk }: {
   const [m, setM] = useState<Metrics | null>(null)
   const [map, setMap] = useState<ProgressMap | null>(null)
   const [mapBlocked, setMapBlocked] = useState<string | null>(null)
+  const [mapFailed, setMapFailed] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [expanded, setExpanded] = useState(false)
   const [defs, setDefs] = useState(false)
 
   useEffect(() => {
-    api.metrics().then(setM).catch((e) => setError(e.message))
+    // Whatever the server says about itself stays on the server. A 500 detail here was
+    // rendered verbatim on the landing screen — a reviewer saw "server exploded" above
+    // the town's own numbers — and a stack-trace fragment on the first screen of a
+    // church app is not a message, it is an apology nobody can act on. The client's own
+    // offline sentences are already addressed to walkers, so those pass through.
+    api.metrics().then(setM).catch((e) => setError(
+      isOffline(e) ? e.message
+        : 'We could not load the town’s progress just now. This is not something you did.'))
   }, [walk?.id])
 
   useEffect(() => {
     api.progressMap().then(setMap).catch((e) => {
       // The map is gated behind the G1 licensing decision. Under
       // BPW_ACCESS_MODE=authenticated an anonymous visitor gets a 403 here — on the
-      // landing screen, where the map is the centrepiece. Say so rather than
-      // showing an empty panel.
+      // landing screen, where the map is the centrepiece — and that message is written
+      // for a reader, so it is shown as itself. Anything else that stops the map is
+      // now reported too, rather than leaving an empty panel with a legend under it
+      // quietly implying the town has been walked nowhere.
       if (e instanceof ApiError && e.status === 403) setMapBlocked(e.message)
+      else setMapFailed(true)
     })
   }, [walk?.id])
+
+  /*
+   * Escape closes the expanded map.
+   *
+   * The comment on the overlay below has promised this since it was written — "Escape
+   * or the close button and you are exactly where you were" — and nothing ever
+   * listened for the key. It is an `aria-modal` dialog, so a screen reader tells the
+   * person they are in a modal and that Escape is how modals close, and then Escape
+   * did nothing. Documenting a behaviour is not implementing it.
+   */
+  useEffect(() => {
+    if (!expanded) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setExpanded(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [expanded])
 
   const segments: SegmentFeature[] = useMemo(
     () => (map?.features ?? []).map((f) => ({
@@ -88,6 +115,12 @@ export default function Dashboard({ nav, me, walk }: {
   const pct = m ? m.percent_prayed_for.value : null
   const done = m?.required_segments_complete ?? 0
   const total = m?.required_segments_total ?? 0
+  /*
+   * Unknown is not zero. When /api/progress/* failed or hung, this screen reported a
+   * town at "0 homes, 0 streets, 0 miles" with no error anywhere. The percentage shows
+   * an em dash; the three numbers beside it get the same treatment.
+   */
+  const stat = (v: number | undefined) => (m ? (v ?? 0).toLocaleString() : '—')
   // The percentage is measured in HOMES (decision D8). The sub-line reports what the
   // number above it actually measures, so the arithmetic can be checked.
   const homesDone = m?.percent_prayed_for.numerator_homes ?? 0
@@ -129,7 +162,8 @@ export default function Dashboard({ nav, me, walk }: {
           <div className="dash-pct-side">
             <div className="dash-label">Prayed for</div>
             <div className="dash-pct-sub">
-              {homesDone.toLocaleString()} of {homesTotal.toLocaleString()} homes
+              {m ? `${homesDone.toLocaleString()} of ${homesTotal.toLocaleString()} homes`
+                 : 'homes prayed for'}
             </div>
           </div>
         </div>
@@ -145,6 +179,13 @@ export default function Dashboard({ nav, me, walk }: {
           <div className="dash-map-blocked" role="status">
             <strong>The town map is not public yet</strong>
             <p>{mapBlocked}</p>
+          </div>
+        ) : mapFailed ? (
+          /* Reported, not left blank. An empty panel with "Covered / Still to walk"
+             underneath it says the town has been walked nowhere. */
+          <div className="dash-map-blocked" role="status">
+            <strong>The map did not load</strong>
+            <p>Everything else on this screen is still right. Pull down to try again.</p>
           </div>
         ) : (
           <MapView segments={segments} context="town" height="100%"
@@ -167,19 +208,19 @@ export default function Dashboard({ nav, me, walk }: {
         <button className="dash-metric" onClick={() => setDefs(!defs)}
                 aria-expanded={defs}>
           <span className="dash-metric-v">
-            {(m?.estimated_households_prayed_for.value ?? 0).toLocaleString()}
+            {stat(m?.estimated_households_prayed_for.value)}
           </span>
           <span className="dash-label">Homes</span>
         </button>
         <button className="dash-metric" onClick={() => setDefs(!defs)}
                 aria-expanded={defs}>
-          <span className="dash-metric-v">{done.toLocaleString()}</span>
+          <span className="dash-metric-v">{stat(m?.required_segments_complete)}</span>
           <span className="dash-label">Streets</span>
         </button>
         <button className="dash-metric" onClick={() => setDefs(!defs)}
                 aria-expanded={defs}>
           <span className="dash-metric-v">
-            {(m?.total_miles_walked.value ?? 0).toLocaleString()}
+            {stat(m?.total_miles_walked.value)}
           </span>
           <span className="dash-label">Miles walked</span>
         </button>

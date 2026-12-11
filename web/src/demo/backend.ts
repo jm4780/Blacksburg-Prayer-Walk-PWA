@@ -443,11 +443,34 @@ async function handle(method: string, url: URL, headers: Headers, body: any): Pr
 }
 
 async function complete(w: WalkDoc, body: any) {
+  if (w.status === 'COMPLETED') throw new HttpError(409, 'This walk is already recorded, so there is nothing left to submit. If what we recorded is wrong, tell us and we will correct it.')
   if (w.status === 'DISCARDED') throw new HttpError(409, 'walk was discarded')
+  if (w.status === 'PREVIEW') throw new HttpError(409, 'This walk was never started, so there is nothing to record. Tap Start when you set off, and confirm it when you are back.')
   const outcome = body.outcome, planned = w.planned_required_ids
   if (!['AS_PLANNED', 'EDITED', 'DID_NOT_COMPLETE'].includes(outcome)) throw new HttpError(422, `unknown outcome ${outcome}`)
   if (outcome === 'EDITED' && !(body.segment_ids || []).length)
     throw new HttpError(422, 'select the streets you covered, or report that you did not complete the walk')
+  if (outcome === 'EDITED') {
+    // An edit may reach a quarter mile off the planned route, no further (completion.py).
+    const on = new Set(w.planned_segment_ids), pts: number[][] = []
+    for (const sid of w.planned_segment_ids) {
+      const c = net.S[net.idxOf.get(sid)]?.coords || []
+      for (let k = 0; k < c.length; k += 2) pts.push([c[k] * 88800, c[k + 1] * 111320])
+    }
+    const near = (sid: string) => {
+      const c = net.S[net.idxOf.get(sid)]?.coords || []
+      for (let k = 0; k < c.length; k += 2) {
+        const x = c[k] * 88800, y = c[k + 1] * 111320
+        if (pts.some(p => (p[0] - x) ** 2 + (p[1] - y) ** 2 <= 402 ** 2)) return true
+      }
+      return false
+    }
+    const stray = (body.segment_ids as string[]).filter(s => net.idxOf.has(s) && !on.has(s) && !near(s))
+    if (stray.length) {
+      const names = [...new Set(stray.map(s => net.S[net.idxOf.get(s)].name || 'an unnamed path'))].slice(0, 3).join(', ')
+      throw new HttpError(422, `${stray.length === 1 ? 'One street is' : `${stray.length} streets are`} too far from this walk's route to record against it (${names}). Pick streets on the route or near it, or tell us you did not complete the walk.`)
+    }
+  }
   const already = new Set(w.final_segment_ids || [])
   if (outcome === 'DID_NOT_COMPLETE') {
     await save({ ...w, status: 'COMPLETED', outcome, resolved_at: now(), final_segment_ids: [], final_distance_miles: 0 })
