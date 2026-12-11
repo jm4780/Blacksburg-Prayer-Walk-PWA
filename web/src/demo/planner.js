@@ -9,6 +9,10 @@ const MAX_AREAS_EVALUATED = 12;
 const MAX_RESERVED_SHARE = 0.5;
 const SWEEP_BELOW = 0.8;
 const MAX_SWEEP_AREAS = 8;
+// A dead end with homes that hangs off the route is walked out and back rather than
+// left behind, if the whole branch is short and the walk stays near its budget.
+const STUB_MAX_M = 400;
+const STUB_SLACK = 1.1;
 const KX = 88800, KY = 111320;
 
 // ---------------------------------------------------------------- heap
@@ -334,6 +338,7 @@ function plan(net, areaSegs, budget, opts = {}) {
   if (lenOf(net, full) <= budget) return makeWalk(net, start, full, areaSegs, opts.todo, true, 0);
   const dist = net.sp(start).d, dn = n => dist[net.ix.get(n)];
   const key = new Map(areaSegs.map(i => [i, Math.min(dn(net.S[i].u), dn(net.S[i].v))]));
+  const inArea = new Set(areaSegs);
   const chosen = radius => {
     const keep = new Set(areaSegs.filter(i => key.get(i) <= radius));
     let changed = true;
@@ -344,6 +349,12 @@ function plan(net, areaSegs, budget, opts = {}) {
         if (keep.has(i)) continue;
         const s = net.S[i], dead = net.degree.get(s.u) === 1 || net.degree.get(s.v) === 1;
         if (dead && (kn.has(s.u) || kn.has(s.v))) { keep.add(i); changed = true; }
+      }
+      // a whole short dead-end branch goes with its mouth, not just its last segment
+      for (const n of kn) for (const [, j] of net.adj.get(n) || []) {
+        if (keep.has(j) || !inArea.has(j)) continue;
+        const br = deadBranch(net, j, n);
+        if (br) for (const k of br.segs) if (inArea.has(k) && !keep.has(k)) { keep.add(k); changed = true; }
       }
     }
     return keep;
@@ -366,7 +377,7 @@ function walkForArea(net, area, allAreas, budget, todo, near, start) {
   let w = plan(net, area.members, budget, { near, start, todo });
   if (!w) return [null, []];
   const included = [area];
-  if (!w.completes || w.length >= SWEEP_BELOW * budget) return [w, included];
+  if (!w.completes || w.length >= SWEEP_BELOW * budget) return [absorbStubs(net, w, budget, todo), included];
   const dist = net.sp(w.start).d, dn = n => dist[net.ix.get(n)];
   const others = [];
   for (const a of allAreas) {
@@ -390,7 +401,53 @@ function walkForArea(net, area, allAreas, budget, todo, near, start) {
       }
     }
   }
-  return [w, included];
+  return [absorbStubs(net, w, budget, todo), included];
+}
+
+// The branch reached from node `a` through segment `i`, if it is a tree (nothing
+// beyond it joins back up) no longer than STUB_MAX_M in all.
+function deadBranch(net, i, a) {
+  const s = net.S[i], seen = new Set([a]), segs = new Set([i]);
+  let len = s.len; const stack = [s.u === a ? s.v : s.u];
+  while (stack.length) {
+    const n = stack.pop(); if (seen.has(n)) return null; seen.add(n);
+    for (const [m, j] of net.adj.get(n) || []) {
+      if (segs.has(j)) continue;
+      segs.add(j); len += net.S[j].len;
+      if (len > STUB_MAX_M) return null;
+      stack.push(m);
+    }
+  }
+  return { len, segs: [...segs] };
+}
+
+// Area splitting and the budget trim can each cut a short dead end off a route that
+// passes its mouth. Walking past a cul-de-sac with homes and leaving it for another
+// day makes no sense to the walker, so fold such branches back in.
+function absorbStubs(net, w, budget, todo) {
+  if (!w) return w;
+  const open = todo || new Set(w.credited), limit = Math.max(budget, w.length) * STUB_SLACK;
+  let cur = w;
+  for (let round = 0; round < 3; round++) {
+    const inSeq = new Set(cur.seq), nodes = new Set(cur.seq.flatMap(i => [net.S[i].u, net.S[i].v]));
+    const cands = [], seenBr = new Set();
+    for (const n of [...nodes].sort((a, b) => a - b)) for (const [, j] of net.adj.get(n) || []) {
+      if (inSeq.has(j) || seenBr.has(j)) continue;
+      const br = deadBranch(net, j, n); if (!br) continue;
+      seenBr.add(j);
+      const homes = br.segs.filter(k => open.has(k) && net.needed(k)).reduce((t, k) => t + net.S[k].homes, 0);
+      if (homes) cands.push([homes / br.len, br]);
+    }
+    if (!cands.length) break;
+    cands.sort((x, y) => y[0] - x[0]);
+    let extra = 0; const add = [];
+    for (const [, br] of cands) if (cur.length + extra + 2 * br.len <= limit) { extra += 2 * br.len; add.push(...br.segs); }
+    if (!add.length) break;
+    const seq = tour(net, cur.seq.concat(add), cur.start);
+    if (!seq || !seq.length || lenOf(net, seq) > limit) break;
+    cur = makeWalk(net, cur.start, seq, null, open, cur.completes, cur.remaining);
+  }
+  return cur;
 }
 
 function toMission(net, w, included, budgetMiles, reserved, todo) {
